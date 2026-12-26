@@ -892,6 +892,12 @@ function switchTab(name) {
     var on2 = panes[j].id === 'pane-' + name;
     panes[j].className = on2 ? 'pane on' : 'pane';
   }
+  /* 该页有子 tab 但一个都没选中时（首次进入/状态被清），默认展开第一个 */
+  var pane = document.getElementById('pane-' + name);
+  if (pane) {
+    var subs = pane.querySelectorAll('.subtab');
+    if (subs.length && !pane.querySelector('.subtab.on')) switchSub(subs[0].getAttribute('data-sub'));
+  }
   if (name === 'trips') loadTrips();
   if (name === 'http') refreshCarCmd();
   if (name === 'ext') { refreshL2D(); refreshCarCmd(); }
@@ -2157,11 +2163,15 @@ for (var ti = 0; ti < tabs.length; ti++) {
 /* 配置页内部子 tab */
 var subtabs = document.querySelectorAll('.subtab');
 function switchSub(name) {
-  for (var i = 0; i < subtabs.length; i++) {
-    var on = subtabs[i].getAttribute('data-sub') === name;
-    subtabs[i].className = on ? 'subtab on' : 'subtab';
+  /* 只切本组（同一个 .pane 内的子 tab），配置页和扩展页互不清对方选中态 */
+  var cur = document.querySelector('.subtab[data-sub="' + name + '"]');
+  var scope = cur ? cur.parentNode.parentNode : document;
+  var subs = scope.querySelectorAll('.subtab');
+  for (var i = 0; i < subs.length; i++) {
+    var on = subs[i].getAttribute('data-sub') === name;
+    subs[i].className = on ? 'subtab on' : 'subtab';
   }
-  var ps = document.querySelectorAll('.subpane');
+  var ps = scope.querySelectorAll('.subpane');
   for (var j = 0; j < ps.length; j++) {
     ps[j].className = ps[j].id === 'sub-' + name ? 'subpane on' : 'subpane';
   }
