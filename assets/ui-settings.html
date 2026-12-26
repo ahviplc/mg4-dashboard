@@ -590,7 +590,7 @@
               <svg viewBox="0 0 24 24"><path d="M12 21V9"/><path d="M7 13l5-5 5 5"/><path d="M4 4h16"/></svg>
               从 Download 导入
             </button>
-            <div class="hint">整个数据目录（页面、配置、数据库）同步到
+            <div class="hint">只同步配置和行程库（config.json、ovdash.db）到
               <b>Download/ov.dash</b>，导入则反过来覆盖。</div>
           </div>
         </div>
@@ -2407,13 +2407,13 @@ window.onCarCmdInstall = function (text, bad) {
   refreshCarCmd();
 };
 
-/* 备份：整个数据目录 → Download/ov.dash */
+/* 备份：配置 + 行程库 → Download/ov.dash */
 document.getElementById('btn-backup').onclick = function () {
   var err = dash.backupAll();
   toast(err ? ('备份失败：' + err) : '已备份到 Download/ov.dash', !!err);
 };
 
-/* 导入会覆盖配置和页面，点两次才执行，不用弹框（车机输入法不稳） */
+/* 导入会覆盖配置和行程库，点两次才执行，不用弹框（车机输入法不稳） */
 var importArmed = 0;
 document.getElementById('btn-import').onclick = function () {
   var btn = this;

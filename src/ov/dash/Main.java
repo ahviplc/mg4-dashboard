@@ -304,7 +304,7 @@ public class Main extends Activity {
             });
         }
 
-        /** 备份：整个数据目录 → Download/ov.dash；库用一致性快照，不拷正在写的文件。 */
+        /** 备份：只备份配置和行程库 → Download/ov.dash；库用一致性快照，不拷正在写的文件。 */
         @JavascriptInterface
         public String backupAll() {
             try {
@@ -313,43 +313,30 @@ public class Main extends Activity {
                 if (!dst.exists() && !dst.mkdirs()) {
                     return "建目录失败: " + dst;
                 }
-                TripStore ts = DashService.trips();
-                File snap = null;
-                if (ts != null && ts.isOpen()) {
-                    snap = new File(getCacheDir(), "backup-snap.db");
-                    if (!ts.snapshot(snap)) {
-                        snap = null;
-                    }
-                }
                 int n = 0;
-                File[] fs = src.listFiles();
-                if (fs != null) {
-                    for (File f : fs) {
-                        if (f.getName().equals("ovdash.db")) {
-                            continue;                       /* 用快照代替 */
-                        }
-                        if (f.isDirectory()) {
-                            n += Paths.copyDir(f, new File(dst, f.getName()));
-                        } else {
-                            Paths.copyFile(f, new File(dst, f.getName()));
-                            n++;
-                        }
-                    }
-                }
-                if (snap != null) {
-                    Paths.copyFile(snap, new File(dst, "ovdash.db"));
-                    snap.delete();
+                File cfgSrc = new File(src, "config.json");
+                if (cfgSrc.exists()) {
+                    Paths.copyFile(cfgSrc, new File(dst, "config.json"));
                     n++;
                 }
+                TripStore ts = DashService.trips();
+                if (ts != null && ts.isOpen()) {
+                    File snap = new File(getCacheDir(), "backup-snap.db");
+                    if (ts.snapshot(snap) && snap.length() > 0) {
+                        Paths.copyFile(snap, new File(dst, "ovdash.db"));
+                        n++;
+                    }
+                    snap.delete();
+                }
                 Log.e(TAG, "backup -> " + dst + " (" + n + " files)");
-                return "";
+                return n > 0 ? "" : "没找到 config.json / 行程库";
             } catch (Throwable t) {
                 Log.e(TAG, "backup fail: " + t);
                 return String.valueOf(t);
             }
         }
 
-        /** 导入：Download/ov.dash → 数据目录；先关库，导完广播全量重载。 */
+        /** 导入：Download/ov.dash 的 config.json + ovdash.db → 数据目录；先关库，导完广播全量重载。 */
         @JavascriptInterface
         public String importAll() {
             try {
@@ -357,12 +344,30 @@ public class Main extends Activity {
                 if (!src.exists()) {
                     return "没有备份目录: " + src;
                 }
+                File cfgSrc = new File(src, "config.json");
+                File dbSrc = new File(src, "ovdash.db");
+                if (!cfgSrc.exists() && !dbSrc.exists()) {
+                    return "备份里没有 config.json / ovdash.db";
+                }
                 TripStore ts = DashService.trips();
                 if (ts != null) {
                     ts.close();                             /* 必须先关，否则句柄还指着旧文件 */
                 }
-                int n = Paths.copyDir(src, Paths.root(Main.this));
-                /* 重启服务：keys.txt 只有 onCreate 会读，reload 不够 */
+                File dst = Paths.root(Main.this);
+                int n = 0;
+                if (cfgSrc.exists()) {
+                    Paths.copyFile(cfgSrc, new File(dst, "config.json"));
+                    n++;
+                }
+                if (dbSrc.exists()) {
+                    /* 旧库残留的 -wal/-shm/-journal 会跟导进来的库打架，先清掉 */
+                    new File(dst, "ovdash.db-wal").delete();
+                    new File(dst, "ovdash.db-shm").delete();
+                    new File(dst, "ovdash.db-journal").delete();
+                    Paths.copyFile(dbSrc, new File(dst, "ovdash.db"));
+                    n++;
+                }
+                /* 重启服务：配置和 keys.txt 只有 onCreate 会读，reload 不够 */
                 sendBroadcast(new Intent(DashService.ACTION_RESTART).setPackage(getPackageName()));
                 Log.e(TAG, "import <- " + src + " (" + n + " files)");
                 return "";
