@@ -254,7 +254,7 @@ public class Main extends Activity {
         /** 扫描可选文件，按目录分组。
          *  acceptCsv：扩展名白名单（".wav,.mp3"），空=不过滤任意文件；
          *  baseDir：只扫这个目录（空=默认 Download + 数据目录 + U 盘）；
-         *  maxDepth：递归层数（空=3）。 */
+         *  maxDepth：递归层数（空=2）。 */
         @JavascriptInterface
         public String files(String acceptCsv, String baseDir, String maxDepth) {
             try {
@@ -621,10 +621,10 @@ public class Main extends Activity {
     }
 
     /** Download + U 盘里的文件，按目录分组。acceptCsv 扩展名白名单，空=不过滤；
-     *  baseDir 非空时只扫那个目录；maxDepth 空=3。 */
+     *  baseDir 非空时只扫那个目录；maxDepth 空=2（不钻到 Download/ov.dash/themes/<id>/ 那层）。 */
     private String fileJson(String acceptCsv, String baseDir, String maxDepthStr) {
         final String[] exts = parseExts(acceptCsv);
-        int depth = 3;
+        int depth = 2;
         try {
             if (maxDepthStr != null && !maxDepthStr.trim().isEmpty()) {
                 depth = Integer.parseInt(maxDepthStr.trim());

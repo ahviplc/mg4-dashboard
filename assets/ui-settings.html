@@ -978,7 +978,8 @@ function openFileSheet(title, cur, onPick, acceptCsv) {
   }
   function scan(showToast) {
     var list = [];
-    try { list = JSON.parse(dash.files(key, '', '')); } catch (e) { list = []; }
+    /* 扫盘深度显式写 2：跟 Main.fileJson 默认一致，方便以后对问题 */
+    try { list = JSON.parse(dash.files(key, '', '2')); } catch (e) { list = []; }
     fileCache[key] = list;
     if (list.length) {
       openSheet(title, cur, onPick, list, refresh);
