@@ -412,6 +412,14 @@
     border:1px solid var(--border2);color:var(--text-btn)}
   .t-pv-nav button:active{background:var(--bg-hover)}
   .t-pv-nav span{font-size:17px;color:var(--text2);min-width:88px;text-align:center}
+  /* 卡片区顶部备注条（线上清单加载中/连接不上）：占独立一行，不占卡片位 */
+  .t-note{-webkit-flex:0 0 auto;flex:0 0 auto;width:calc(100% - 20px);
+    margin:0 20px 20px 0;padding:10px 16px;border-radius:10px;
+    background:var(--bg-input);border:1px solid var(--border);
+    display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
+    font-size:15px;color:var(--text3);line-height:1.5}
+  .t-note span{-webkit-flex:1 1 auto;flex:1 1 auto;min-width:0}
+  .t-note .icon-btn{margin-left:12px;padding:6px}
 </style>
 </head>
 <body>
@@ -719,7 +727,7 @@
       <div class="subtabs">
         <div class="subtab on" data-sub="ext-base">基础</div>
         <div class="subtab" data-sub="ext-theme">主题</div>
-        <div class="subtab" data-sub="ext-other">其他</div>
+        <div class="subtab" data-sub="ext-other">更多</div>
       </div>
 
       <!-- 基础：桌面宠物 + 车机控制 -->
@@ -2164,7 +2172,7 @@ function load() {
   loadTrips();
   refreshCarCmd();
   refreshAppCount();
-  refreshMoreApps();
+  if (appsState === 'ok') refreshMoreApps();
   bindL2dScale();
 
   setTimeout(loadPages, 30);
@@ -2203,7 +2211,7 @@ function switchSub(name) {
   if (name === 'trip' && window.loadTrips) loadTrips();
   if (name === 'uiconfig') ucLoad();
   if (name === 'input' && window.gvCheck) window.gvCheck();
-  if (name === 'ext-other' && window.refreshMoreApps) refreshMoreApps();
+  if (name === 'ext-other') appsLoad();
   if (name === 'ext-theme' && window.themeListLoad) themeListLoad();
 }
 for (var si = 0; si < subtabs.length; si++) {
@@ -2678,42 +2686,83 @@ function ucConv(it, v) {
 }
 
 
-/* ---------- 更多应用（扩展 tab）：名称/详情/状态/下载更新 ----------
+/* ---------- 更多应用（扩展 → 更多）：线上清单 <market>/apps ----------
    每个 app：api 与 url 二选一。
    - api  : Gitea releases API，取最新 release 中匹配 asset 的下载地址
    - url  : 写死的固定下载地址（优先于 api，填了就不再请求 API）
-   下载后由 dash.moreAppInstall 比对 APK versionCode 决定是否安装。 */
-var MORE_APPS = [
-  {
-    id: 'mg4-camera',
-    name: '侧视转向检测',
-    pkg: 'ov.camprobe',
-    desc: '打转向灯时检测对应侧后方车辆/行人，有目标时滴滴提醒。\n未打灯不推理，不占 CPU；黑底绿框仅作调试显示。',
-    api: 'https://git.foresh.com/api/v1/repos/kicer/mg4-camera/releases/latest',
-    url: '',                    /* 写死地址示例：https://git.foresh.com/.../camprobe.apk */
-    asset: 'camprobe.apk'
-  },
-  {
-    id: 'mg4-agent-device',
-    name: '车机远端执行',
-    pkg: 'ov.agent',
-    desc: 'MG4 车机 agent 执行端。主动出站连接远端服务，\n收到 exec 时借本机 adbd 以 shell 身份执行命令；首次接入需服务端审批。',
-    api: 'https://git.foresh.com/api/v1/repos/kicer/mg4-agent-device/releases/latest',
-    url: '',
-    asset: 'agent.apk'
-  }
-];
+   下载后由 dash.moreAppInstall 比对 APK versionCode 决定是否安装。
+   进入本页才请求，本次打开设置页内缓存；失败静默（顶部一行备注 + 重试）。 */
+var APPS = [];
+var appsState = 'idle';      /* idle / loading / ok / offline */
 
-/* 按 MORE_APPS 渲染卡片（名称/详情/状态/下载更新） */
-(function renderMoreAppCards() {
+function appsLoad() {
+  if (appsState === 'idle') {
+    appsRemoteFetch();
+  } else {
+    renderAppCards();          /* loading / offline / ok 都重画（顺带刷安装状态） */
+  }
+}
+
+function appsRemoteFetch() {
+  if (!window.dash || !dash.appsRemoteList) {
+    appsState = 'offline';
+    renderAppCards();
+    return;
+  }
+  appsState = 'loading';
+  renderAppCards();
+  try { dash.appsRemoteList(); } catch (e) { appsState = 'offline'; renderAppCards(); }
+}
+
+window.onAppsRemote = function (json, offline) {
+  if (offline) {
+    appsState = 'offline';
+    APPS = [];
+  } else {
+    try {
+      var j = JSON.parse(json);
+      APPS = (j && j.apps) || [];
+      appsState = 'ok';
+    } catch (e) {
+      appsState = 'offline';
+      APPS = [];
+    }
+  }
+  renderAppCards();
+};
+
+/* 按 APPS 渲染卡片（名称/详情/状态/下载更新） */
+function renderAppCards() {
   var host = document.getElementById('more-apps');
   if (!host) return;
-  MORE_APPS.forEach(function (a, i) {
+  host.innerHTML = '';
+  if (appsState === 'loading' || appsState === 'offline') {
+    var n = el('div', 't-note');
+    n.appendChild(el('span', null,
+      appsState === 'loading' ? '正在获取线上应用…' : '未能连接线上应用库'));
+    if (appsState === 'offline') {
+      var rt = el('button', 'icon-btn');
+      rt.title = '重试';
+      rt.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>'
+        + '<path d="M20.5 3.5V9H15"/></svg>';
+      rt.onclick = function () { appsRemoteFetch(); };
+      n.appendChild(rt);
+    }
+    host.appendChild(n);
+    return;
+  }
+  if (!APPS.length) {
+    host.appendChild(el('div', 't-note', '暂无可用应用'));
+    return;
+  }
+  APPS.forEach(function (a, i) {
+    if (!a || !a.pkg) return;
     var box = document.createElement('div');
     box.className = 'box';
     box.style.marginBottom = '20px';
     box.innerHTML =
-      '<div class="box-h"><div class="box-t">' + a.name + '<span class="tag">' + a.id + '</span></div></div>' +
+      '<div class="box-h"><div class="box-t">' + (a.name || a.pkg) +
+        '<span class="tag">' + (a.id || a.pkg) + '</span></div></div>' +
       '<div class="row"><div class="k">状态</div><div class="v ver-v">' +
         '<span class="more-st" id="more-st-' + i + '">检测中…</span>' +
         '<button class="icon-btn" id="more-rf-' + i + '" title="刷新">' +
@@ -2726,7 +2775,7 @@ var MORE_APPS = [
         '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>' +
         '下载更新</button></div></div>';
     host.appendChild(box);
-    document.getElementById('more-desc-' + i).textContent = a.desc;
+    document.getElementById('more-desc-' + i).textContent = a.desc || '';
     document.getElementById('more-rf-' + i).onclick = refreshMoreApps;
 
     var dl = document.getElementById('more-dl-' + i);
@@ -2751,14 +2800,14 @@ var MORE_APPS = [
           var cur = '';
           try { cur = JSON.parse(dash.moreAppStatus(a.pkg)).version || ''; } catch (e) {}
           if (cur && verCmp(info.version, cur) <= 0) {
-            toast(a.name + ' 已是最新 v' + cur, false);
+            toast((a.name || a.pkg) + ' 已是最新 v' + cur, false);
             refreshMoreApps();
             return;
           }
         }
-        toast('开始下载 ' + a.name + '…');
+        toast('开始下载 ' + (a.name || a.pkg) + '…');
         if (st) st.textContent = '下载中…';
-        dash.moreAppInstall(a.pkg, info.url, a.name);
+        dash.moreAppInstall(a.pkg, info.url, a.name || a.pkg);
       }).catch(function (e) {
         toast('获取地址失败：' + (e && e.message ? e.message : e), true);
         if (st) st.textContent = '获取失败';
@@ -2766,7 +2815,8 @@ var MORE_APPS = [
       }).then(function () { dl.disabled = false; });
     };
   });
-})();
+  refreshMoreApps();
+}
 
 /* 走本地 8090 桥（/moreapp/url），避免 file:// WebView 直连外网的 CORS/网络限制 */
 /* 版本号比较：a > b 返回 1，相等 0，小于 -1。非法/空按 0 处理（不拦截下载）。 */
@@ -2805,7 +2855,7 @@ function moreAppUrl(a) {
 }
 
 function refreshMoreApps() {
-  MORE_APPS.forEach(function (a, i) {
+  APPS.forEach(function (a, i) {
     var st = document.getElementById('more-st-' + i);
     if (!st) return;
     if (!window.dash || !dash.moreAppStatus) { st.textContent = '预览环境不支持'; return; }
@@ -2822,21 +2872,92 @@ function refreshMoreApps() {
 /* ---------- 主题（扩展 → 主题）：卡片列表 + 应用 + 预览 ----------
    应用只改 cfg.screens[].html（主题里有哪些屏就改哪些屏）并记 cfg.theme；
    在「配置 → 页面」里手改 html 不会动 cfg.theme，所以这里的选中态不受影响。 */
-var themeInfo = null;
+var themeInfo = null;         /* 本地：dash.themeList() */
+var themeRemote = null;       /* 线上 /themes 的 themes 数组（null = 未取到） */
+var themeRemoteState = 'idle';/* idle / loading / ok / offline */
+var themeInstalling = '';     /* 正在下载的主题 id */
+var themeProgress = '';       /* 下载进度文案（只显示在那一张卡上） */
 
 function themeListLoad() {
-  if (!window.dash || !dash.themeList) {
+  if (window.dash && dash.themeList) {
+    try { themeInfo = JSON.parse(dash.themeList()); } catch (e) { themeInfo = null; }
+  } else {
     themeInfo = null;
+  }
+  renderThemes();
+  /* 本次打开设置页只拉一次线上清单；失败不报错，卡片上给「重试」 */
+  if (themeRemoteState === 'idle') themeRemoteFetch();
+}
+
+function themeRemoteFetch() {
+  if (!window.dash || !dash.themeRemoteList) {
+    themeRemoteState = 'offline';
     renderThemes();
     return;
   }
-  try { themeInfo = JSON.parse(dash.themeList()); } catch (e) { themeInfo = null; }
+  themeRemoteState = 'loading';
   renderThemes();
+  try { dash.themeRemoteList(); } catch (e) { themeRemoteState = 'offline'; renderThemes(); }
 }
+
+window.onThemeRemote = function (json, offline) {
+  if (offline) {
+    themeRemoteState = 'offline';
+    themeRemote = null;
+  } else {
+    try {
+      var j = JSON.parse(json);
+      themeRemote = (j && j.themes) || [];
+      themeRemoteState = 'ok';
+    } catch (e) {
+      themeRemoteState = 'offline';
+      themeRemote = null;
+    }
+  }
+  renderThemes();
+};
+
+window.onThemeProgress = function (text) {
+  if (!themeInstalling) return;
+  themeProgress = text || '';
+  renderThemes();
+};
+
+window.onThemeInstalled = function (text, bad) {
+  themeInstalling = '';
+  themeProgress = '';
+  toast(bad ? ('主题安装失败：' + text) : ('主题已安装：' + text), bad);
+  themeListLoad();
+};
 
 function themeBackupBase() {
   var b = (themeInfo && themeInfo.backupDir) || '/sdcard/Download/ov.dash';
   return b.replace(/\/+$/, '');
+}
+
+function themeMerge(r, l) {
+  var base = l || r;
+  var models = base.models || [];
+  var has = models.length > 0;
+  var dev = (themeInfo && themeInfo.device) || '';
+  var appVer = (themeInfo && themeInfo.appVer) || '';
+  var meta = has ? ('适配车型 ' + models.join(' / ')) : '适配所有车型';
+  if (appVer) meta += ' · app ' + appVer;
+  var bad = (has && dev && models.indexOf(dev) < 0) ? ('车型不符（本机 ' + dev + '）') : '';
+  var state = '';
+  if (r && l && r.ver && verCmp(r.ver, l.ver) > 0) {
+    state = '有更新 v' + r.ver;
+  } else if (l) {
+    state = '已下载' + (l.ver ? ' v' + l.ver : '');
+  } else {
+    state = '未下载';
+  }
+  return {
+    id: base.id, name: base.name || base.id, ver: base.ver || '', desc: base.desc || '',
+    meta: meta, bad: bad, state: state,
+    screens: base.screens || {}, previewCount: base.previewCount || 0,
+    local: !!l, url: (r && r.zip) || '', sha256: (r && r.sha256) || ''
+  };
 }
 
 function renderThemes() {
@@ -2844,25 +2965,42 @@ function renderThemes() {
   if (!host) return;
   host.innerHTML = '';
   var cur = (cfg && cfg.theme) || 'default';
-  var dev = (themeInfo && themeInfo.device) || '';
-  var appVer = (themeInfo && themeInfo.appVer) || '';
+  /* 线上清单状态：一行浅灰小字，失败时才给「重试」（不弹 toast） */
+  if (themeRemoteState === 'loading') {
+    var nl = el('div', 't-note');
+    nl.appendChild(el('span', null, '正在获取线上主题…'));
+    host.appendChild(nl);
+  } else if (themeRemoteState === 'offline') {
+    var nh = el('div', 't-note');
+    nh.appendChild(el('span', null, '未能连接线上主题库，只显示本地主题'));
+    var rt = el('button', 'icon-btn', null);
+    rt.title = '重试';
+    rt.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>'
+      + '<path d="M20.5 3.5V9H15"/></svg>';
+    rt.onclick = function () { themeRemoteFetch(); };
+    nh.appendChild(rt);
+    host.appendChild(nh);
+  }
   var cards = [
-    { id: 'default', name: '系统默认', ver: '', desc: '跟 APK 版本走的官方页面' },
-    { id: '_mine', name: '我的修改', ver: '',
-      desc: 'Download/ov.dash 下你自己改的页面' }
+    { id: 'default', name: '系统默认', ver: '', state: '', local: true, previewCount: 0,
+      desc: '跟 APK 版本走的官方页面（media 数据目录里的那份）' },
+    { id: '_mine', name: '我的修改', ver: '', state: '', local: true, previewCount: 0,
+      desc: 'Download/ov.dash 下你自己改的页面（应用主题不会改它们）' }
   ];
-  var list = (themeInfo && themeInfo.themes) || [];
-  list.forEach(function (t) {
-    var has = (t.models && t.models.length);
-    var meta = has ? ('适配车型 ' + t.models.join(' / ')) : '适配所有车型';
-    if (appVer) meta += ' · app ' + appVer;
-    var bad = (has && dev && t.models.indexOf(dev) < 0)
-      ? ('车型不符（本机 ' + dev + '）') : '';
-    cards.push({
-      id: t.id, name: t.name || t.id, ver: t.ver || '', desc: t.desc || '',
-      meta: meta, bad: bad, screens: t.screens || {}, previewCount: t.previewCount || 0
-    });
+  var localById = {};
+  ((themeInfo && themeInfo.themes) || []).forEach(function (t) { localById[t.id] = t; });
+  var seen = {};
+  (themeRemote || []).forEach(function (r) {
+    if (!r || !r.id) return;
+    seen[r.id] = true;
+    cards.push(themeMerge(r, localById[r.id] || null));
   });
+  /* 本地有、线上没有的（离线时的全部、或已下架但还装着的）也显示 */
+  var ids = Object.keys(localById);
+  for (var i = 0; i < ids.length; i++) {
+    if (seen[ids[i]]) continue;
+    cards.push(themeMerge(null, localById[ids[i]]));
+  }
   cards.forEach(function (c) { host.appendChild(themeCard(c, cur)); });
 }
 
@@ -2874,18 +3012,52 @@ function themeCard(c, cur) {
   box.appendChild(h);
   if (c.meta) box.appendChild(el('div', 't-meta', c.meta));
   if (c.bad) box.appendChild(el('div', 't-meta warn', '⚠ ' + c.bad));
+  /* 下载状态：未下载 / 已下载 vX / 有更新 vY / 下载中… */
+  if (themeInstalling === c.id) {
+    box.appendChild(el('div', 't-meta', themeProgress || '下载中…'));
+  } else if (c.state) {
+    box.appendChild(el('div', 't-meta' + (c.state.indexOf('有更新') === 0 ? ' warn' : ''), c.state));
+  }
   box.appendChild(el('div', 't-desc', c.desc));
   var btns = el('div', 't-btns');
-  if (c.previewCount > 0) {
+  if (c.local && c.previewCount > 0) {
     var bp = el('button', null, '预览');
     bp.onclick = function () { themePreviewOpen(c); };
     btns.appendChild(bp);
   }
+  /* 线上有更新/未下载 -> 下载按钮 */
+  if (c.url && (!c.local || c.state.indexOf('有更新') === 0)) {
+    var bd = el('button', null, c.local ? '更新' : '下载');
+    if (themeInstalling) bd.disabled = true;
+    bd.onclick = function () { themeInstall(c); };
+    btns.appendChild(bd);
+  }
   var ba = el('button', cur === c.id ? 'on' : null, '应用');
-  ba.onclick = function () { themeApply(c); };
+  if (!c.local) {
+    ba.disabled = true;                /* 没下载的不能应用 */
+  } else {
+    ba.onclick = function () { themeApply(c); };
+  }
   btns.appendChild(ba);
   box.appendChild(btns);
   return box;
+}
+
+/* 下载并安装主题（zip 由 Java 校 sha256 + 解压 + 黑名单过滤） */
+function themeInstall(c) {
+  if (!window.dash || !dash.themeInstall) { toast('预览环境不支持', true); return; }
+  if (!c.url) { toast('没有下载地址', true); return; }
+  themeInstalling = c.id;
+  themeProgress = '下载中…';
+  renderThemes();
+  try {
+    dash.themeInstall(c.id, c.url, c.sha256 || '');
+  } catch (e) {
+    themeInstalling = '';
+    themeProgress = '';
+    toast('下载失败：' + e, true);
+    renderThemes();
+  }
 }
 
 /* 应用：按主题里实际存在的屏（main/cluster）改 screens[].html；缺的屏不动 */

@@ -353,6 +353,62 @@ public class Main extends Activity {
             return out.toString();
         }
 
+        /** 线上主题清单（异步，失败静默）：回调 window.onThemeRemote(json, offline)。
+         *  没配 market 或网络不可达都算 offline，前端只用本地主题，不报错。 */
+        @JavascriptInterface
+        public void themeRemoteList() {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String body = null;
+                    try {
+                        Config c = Config.load(new File(Paths.root(Main.this), "config.json"));
+                        body = Updater.marketGet(Main.this, c.market, "themes");
+                    } catch (Throwable t) {
+                        body = null;
+                    }
+                    boolean off = body == null || body.isEmpty();
+                    jsCall2("onThemeRemote", off ? "" : body, off);
+                }
+            }, "ovdash-themeremote").start();
+        }
+
+        /** 线上「更多应用」清单（异步，失败静默）：回调 window.onAppsRemote(json, offline)。 */
+        @JavascriptInterface
+        public void appsRemoteList() {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String body = null;
+                    try {
+                        Config c = Config.load(new File(Paths.root(Main.this), "config.json"));
+                        body = Updater.marketGet(Main.this, c.market, "apps");
+                    } catch (Throwable t) {
+                        body = null;
+                    }
+                    boolean off = body == null || body.isEmpty();
+                    jsCall2("onAppsRemote", off ? "" : body, off);
+                }
+            }, "ovdash-appsremote").start();
+        }
+
+        /** 下载并安装一个主题 zip（异步）：进度 onThemeProgress，结果 onThemeInstalled。 */
+        @JavascriptInterface
+        public void themeInstall(final String id, final String url, final String sha256) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    Updater.Cb cb = new Updater.Cb() {
+                        @Override public void on(String text, boolean bad) {
+                            jsCall2("onThemeProgress", text, bad);
+                        }
+                    };
+                    String err = Updater.installTheme(Main.this,
+                            id == null ? "" : id, url == null ? "" : url,
+                            sha256 == null ? "" : sha256, cb);
+                    jsCall2("onThemeInstalled", err == null ? id : (id + " · " + err),
+                            err != null);
+                }
+            }, "ovdash-themeinstall").start();
+        }
+
         /** 主题目录 themes/<id>；id 非法（带斜杠/..）或不存在返回 null */
         private File themeDir(String id) {
             if (id == null || id.isEmpty() || id.indexOf('/') >= 0 || id.indexOf('\\') >= 0

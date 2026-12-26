@@ -406,6 +406,189 @@ final class Updater {
      * sys.usb.config none → service.adb.tcp.port 5555 → sys.usb.config adb。
      * 中间那步会触发 init 重启 adbd。属性写不进去（SELinux 拒绝）就只能靠用户手动开。
      */
+    // ---------------- 线上清单 / 主题安装 ----------------
+
+    /** GET 一个 JSON 文本（自动带 uuid/did）；没网 / 非 200 / 超时一律返回 null，不扰民。 */
+    static String marketGet(Context ctx, String base, String path) {
+        if (base == null || base.trim().isEmpty()) {
+            return null;
+        }
+        HttpURLConnection c = null;
+        try {
+            String b = base.trim();
+            while (b.endsWith("/")) {
+                b = b.substring(0, b.length() - 1);
+            }
+            String url = withIds(ctx, b + "/" + path);
+            Log.e(TAG, "market: " + url);
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(4000);
+            c.setReadTimeout(8000);
+            c.setInstanceFollowRedirects(true);
+            if (c.getResponseCode() != 200) {
+                return null;
+            }
+            InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0 && bo.size() < 2 * 1024 * 1024) {
+                bo.write(buf, 0, n);
+            }
+            in.close();
+            return new String(bo.toByteArray(), "UTF-8");
+        } catch (Throwable t) {
+            Log.e(TAG, "market fail: " + t);
+            return null;
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+
+    /** 下载并安装主题 zip：sha256 校验 → 解到 themes/<id>/（黑名单过滤）。成功回 null。 */
+    static String installTheme(Context ctx, String id, String url, String sha256, Cb cb) {
+        if (id == null || id.isEmpty() || id.indexOf('/') >= 0 || id.contains("..")
+                || id.startsWith(".")) {
+            return "主题 id 非法";
+        }
+        if (url == null || url.isEmpty()) {
+            return "没有下载地址";
+        }
+        File zip = new File(ctx.getCacheDir(), "theme-" + id + ".zip");
+        try {
+            String err = download(withIds(ctx, url), zip, cb, "下载主题");
+            if (err != null) {
+                return err;
+            }
+            if (sha256 != null && !sha256.trim().isEmpty()
+                    && !sha256.trim().equalsIgnoreCase(sha256Of(zip))) {
+                return "sha256 不匹配";
+            }
+            File dst = new File(new File(Paths.backupDir(), "themes"), id);
+            File tmp = new File(dst.getParentFile(), ".tmp-" + id);
+            deleteRec(tmp);
+            if (!tmp.mkdirs()) {
+                return "建目录失败: " + tmp;
+            }
+            int n = unzipTheme(zip, tmp);
+            if (!new File(tmp, "manifest.json").isFile()) {
+                deleteRec(tmp);
+                return "zip 里没有 manifest.json";
+            }
+            deleteRec(dst);
+            if (!tmp.renameTo(dst)) {
+                deleteRec(tmp);
+                return "安装失败（改名）";
+            }
+            say(cb, "已安装 " + id + "（" + n + " 个文件）", false);
+            return null;
+        } catch (Throwable t) {
+            return String.valueOf(t);
+        } finally {
+            zip.delete();
+        }
+    }
+
+    /** 解主题 zip：拒绝对路径/.. 与黑名单名（配置/库/keys/themes 自身），只允许落在 dst 内。 */
+    private static int unzipTheme(File zip, File dst) throws Exception {
+        String root = dst.getCanonicalPath() + File.separator;
+        int n = 0;
+        ZipInputStream zi = new ZipInputStream(new BufferedInputStream(new FileInputStream(zip)));
+        try {
+            ZipEntry e;
+            byte[] b = new byte[8192];
+            while ((e = zi.getNextEntry()) != null) {
+                String name = e.getName();
+                if (name == null || name.isEmpty() || name.startsWith("/") || name.contains("..")) {
+                    continue;
+                }
+                if (themeBadName(name)) {
+                    continue;
+                }
+                File f = new File(dst, name);
+                if (!f.getCanonicalPath().startsWith(root)) {
+                    continue;
+                }
+                if (e.isDirectory()) {
+                    f.mkdirs();
+                    continue;
+                }
+                File p = f.getParentFile();
+                if (p != null) {
+                    p.mkdirs();
+                }
+                FileOutputStream fo = new FileOutputStream(f);
+                try {
+                    int r;
+                    while ((r = zi.read(b)) > 0) {
+                        fo.write(b, 0, r);
+                    }
+                } finally {
+                    closeQuietly(fo);
+                }
+                n++;
+            }
+        } finally {
+            closeQuietly(zi);
+        }
+        return n;
+    }
+
+    /** 主题 zip 里不允许出现的文件名（任一层目录）：确认/库/钥匙/themes/隐藏文件。 */
+    private static boolean themeBadName(String name) {
+        String[] segs = name.split("/");
+        for (int i = 0; i < segs.length; i++) {
+            String s = segs[i];
+            if (s.isEmpty() || s.equals(".")) {
+                continue;
+            }
+            if (s.startsWith(".")) {
+                return true;
+            }
+            if (s.equals("themes") || s.equals("config.json") || s.equals("keys.txt")
+                    || s.startsWith("ovdash.db")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 文件 sha256（小写十六进制）。 */
+    private static String sha256Of(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        FileInputStream in = new FileInputStream(f);
+        try {
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) {
+                md.update(b, 0, n);
+            }
+        } finally {
+            closeQuietly(in);
+        }
+        byte[] d = md.digest();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < d.length; i++) {
+            sb.append(Integer.toHexString((d[i] & 0xff) | 0x100).substring(1));
+        }
+        return sb.toString();
+    }
+
+    private static void deleteRec(File f) {
+        if (f == null || !f.exists()) {
+            return;
+        }
+        File[] fs = f.listFiles();
+        if (fs != null) {
+            for (int i = 0; i < fs.length; i++) {
+                deleteRec(fs[i]);
+            }
+        }
+        f.delete();
+    }
+
     private static boolean enableAdbTcp() {
         try {
             Log.e(TAG, "update: 尝试自己开 adbd tcp");
