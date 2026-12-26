@@ -265,6 +265,156 @@ public class Main extends Activity {
             }
         }
 
+        /** 主题列表：Download/ov.dash/themes/<id>/manifest.json，没清单的目录不算主题。
+         *  返回 { device, appVer, backupDir, themes:[{id,name,ver,desc,author,updated,models,screens,previewCount}] } */
+        @JavascriptInterface
+        public String themeList() {
+            JSONObject out = new JSONObject();
+            try {
+                out.put("device", sysProp("ro.build.display.id"));
+                out.put("appVer", verName());
+                out.put("backupDir", Paths.backupDir().getAbsolutePath());
+                JSONArray arr = new JSONArray();
+                File root = new File(Paths.backupDir(), "themes");
+                File[] fs = root.listFiles();
+                if (fs != null) {
+                    java.util.Arrays.sort(fs, new java.util.Comparator<File>() {
+                        @Override public int compare(File a, File b) {
+                            return a.getName().compareToIgnoreCase(b.getName());
+                        }
+                    });
+                    for (File d : fs) {
+                        if (!d.isDirectory()) continue;
+                        JSONObject m = themeManifest(d);
+                        if (m == null) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("id", d.getName());
+                        o.put("name", m.optString("name", d.getName()));
+                        o.put("ver", m.optString("ver", ""));
+                        o.put("desc", m.optString("desc", ""));
+                        o.put("author", m.optString("author", ""));
+                        o.put("updated", m.optString("updated", ""));
+                        JSONArray ms = m.optJSONArray("models");
+                        o.put("models", ms == null ? new JSONArray() : ms);
+                        /* screens 只留真实存在的（主题可能只有 main 或只有 cluster） */
+                        JSONObject sc = m.optJSONObject("screens");
+                        JSONObject so = new JSONObject();
+                        String[] keys = new String[]{"main", "cluster"};
+                        for (int ki = 0; ki < keys.length; ki++) {
+                            String p = sc == null ? "" : sc.optString(keys[ki], "");
+                            if (!p.isEmpty() && inside(d, p) && new File(d, p).isFile()) {
+                                so.put(keys[ki], p);
+                            }
+                        }
+                        o.put("screens", so);
+                        o.put("previewCount", themePreviews(d, m).length());
+                        arr.put(o);
+                    }
+                }
+                out.put("themes", arr);
+                return out.toString();
+            } catch (Throwable t) {
+                Log.e(TAG, "themeList fail: " + t);
+                return "{\"themes\":[],\"error\":\"" + t + "\"}";
+            }
+        }
+
+        /** 主题预览图：返回 data:image/...;base64 的数组（可能多张），路径限于 themes/<id>/ 内。 */
+        @JavascriptInterface
+        public String themePreview(String id) {
+            JSONArray out = new JSONArray();
+            try {
+                File d = themeDir(id);
+                JSONObject m = d == null ? null : themeManifest(d);
+                if (m == null) {
+                    return out.toString();
+                }
+                JSONArray list = themePreviews(d, m);
+                for (int i = 0; i < list.length(); i++) {
+                    File f = new File(d, list.optString(i));
+                    if (!f.isFile() || f.length() <= 0 || f.length() > 4 * 1024 * 1024) continue;
+                    byte[] buf = new byte[(int) f.length()];
+                    FileInputStream in = new FileInputStream(f);
+                    int n = in.read(buf);
+                    in.close();
+                    if (n <= 0) continue;
+                    String nm = f.getName().toLowerCase();
+                    String mime = nm.endsWith(".jpg") || nm.endsWith(".jpeg") ? "image/jpeg"
+                            : nm.endsWith(".webp") ? "image/webp" : "image/png";
+                    JSONObject o = new JSONObject();
+                    o.put("name", list.optString(i));
+                    o.put("data", "data:" + mime + ";base64,"
+                            + android.util.Base64.encodeToString(buf, android.util.Base64.NO_WRAP));
+                    out.put(o);
+                }
+            } catch (Throwable t) {
+                Log.e(TAG, "themePreview fail: " + t);
+            }
+            return out.toString();
+        }
+
+        /** 主题目录 themes/<id>；id 非法（带斜杠/..）或不存在返回 null */
+        private File themeDir(String id) {
+            if (id == null || id.isEmpty() || id.indexOf('/') >= 0 || id.indexOf('\\') >= 0
+                    || id.startsWith(".") || id.contains("..")) {
+                return null;
+            }
+            File d = new File(new File(Paths.backupDir(), "themes"), id);
+            return d.isDirectory() ? d : null;
+        }
+
+        /** 读 themes/<id>/manifest.json；没有或坏了返回 null（不算主题） */
+        private JSONObject themeManifest(File d) {
+            File mf = new File(d, "manifest.json");
+            if (!mf.isFile()) return null;
+            try {
+                JSONObject m = new JSONObject(readText(mf));
+                return m.length() > 0 ? m : null;
+            } catch (Throwable t) {
+                Log.e(TAG, "manifest bad " + mf + ": " + t);
+                return null;
+            }
+        }
+
+        /** 预览图相对路径列表：preview 支持 "a.png" / ["a.png","b.png"] / {"main":"a.png"} */
+        private JSONArray themePreviews(File d, JSONObject m) {
+            JSONArray out = new JSONArray();
+            Object pv = m.opt("preview");
+            List<String> rel = new ArrayList<String>();
+            if (pv instanceof String) {
+                rel.add((String) pv);
+            } else if (pv instanceof JSONArray) {
+                JSONArray a = (JSONArray) pv;
+                for (int i = 0; i < a.length(); i++) {
+                    String s = a.optString(i, "");
+                    if (!s.isEmpty()) rel.add(s);
+                }
+            } else if (pv instanceof JSONObject) {
+                JSONObject o = (JSONObject) pv;
+                java.util.Iterator<String> it = o.keys();
+                while (it.hasNext()) {
+                    String s = o.optString(it.next(), "");
+                    if (!s.isEmpty()) rel.add(s);
+                }
+            }
+            for (int i = 0; i < rel.size(); i++) {
+                String s = rel.get(i);
+                if (inside(d, s) && new File(d, s).isFile()) out.put(s);
+            }
+            return out;
+        }
+
+        /** 相对路径是否落在主题目录内（不许绝对路径、不许 ..） */
+        private boolean inside(File dir, String rel) {
+            try {
+                if (rel == null || rel.isEmpty() || rel.startsWith("/")) return false;
+                String root = dir.getCanonicalPath() + File.separator;
+                return new File(dir, rel).getCanonicalPath().startsWith(root);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
         /**
          * 用原生输入框收数字。车机自带输入法（com.zone.hmi.ime.mainscreen）在 WebView
          * 的 input 上会 ANR，换成原生 EditText 的 InputConnection 就正常。
@@ -601,6 +751,30 @@ public class Main extends Activity {
                 Log.e(TAG, "settings save fail: " + t);
                 return String.valueOf(t);
             }
+        }
+    }
+
+    /** 系统属性（ro.build.display.id 等），取不到返回空串。 */
+    private static String sysProp(String key) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Object v = sp.getMethod("get", String.class).invoke(null, key);
+            return v == null ? "" : v.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 小文本文件全读（manifest.json 这类），读不到返回空串。 */
+    private static String readText(File f) {
+        try {
+            byte[] buf = new byte[(int) f.length()];
+            FileInputStream in = new FileInputStream(f);
+            int n = in.read(buf);
+            in.close();
+            return new String(buf, 0, Math.max(n, 0), "UTF-8");
+        } catch (Throwable t) {
+            return "";
         }
     }
 

@@ -383,6 +383,35 @@
   width:22px;height:22px;border-radius:50%;background:var(--accent);cursor:pointer}
   .uc-val{margin-left:14px;font-size:17px;color:var(--text2)}
   .uc-bar{margin-top:22px}
+
+  /* ---- 主题卡片（扩展 → 主题）：预览/应用两个按钮放卡片底部 ---- */
+  #theme-cards{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;
+    margin-right:-20px}
+  #theme-cards .box{width:calc(50% - 20px);margin-right:20px;margin-bottom:20px;
+    display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+  .t-card .box-h{margin-bottom:12px}
+  .t-on{font-size:15px;font-weight:600;color:var(--ok)}
+  .t-meta{font-size:15px;color:var(--text3);line-height:1.7}
+  .t-meta.warn{color:var(--warn)}
+  .t-desc{font-size:16px;color:var(--text2);line-height:1.6;margin-top:10px;
+    -webkit-flex:1 1 auto;flex:1 1 auto}
+  .t-btns{display:-webkit-flex;display:flex;margin-top:20px}
+  .t-btns button{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;margin:0 14px 0 0;
+    padding:15px 0;border-radius:11px;font-size:18px;font-weight:600;font-family:inherit;
+    cursor:pointer;background:var(--bg-card);border:1px solid var(--border2);color:var(--text-btn)}
+  .t-btns button:last-child{margin-right:0}
+  .t-btns button:active{background:var(--bg-hover)}
+  .t-btns button.on{background:var(--accent);border-color:var(--accent);color:#ffffff}
+  .t-btns button.on:active{background:var(--accent2)}
+  /* 预览抽屉里的图 + 切图按钮 */
+  .t-pv-img{display:block;width:100%;border-radius:10px}
+  .t-pv-nav{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
+    -webkit-justify-content:center;justify-content:center;padding:14px 0 4px}
+  .t-pv-nav button{margin:0 18px;padding:12px 24px;border-radius:10px;font-size:17px;
+    font-family:inherit;cursor:pointer;background:var(--bg-card);
+    border:1px solid var(--border2);color:var(--text-btn)}
+  .t-pv-nav button:active{background:var(--bg-hover)}
+  .t-pv-nav span{font-size:17px;color:var(--text2);min-width:88px;text-align:center}
 </style>
 </head>
 <body>
@@ -756,12 +785,7 @@
 
       <!-- 主题：预留 -->
       <div class="subpane" id="sub-ext-theme">
-        <div class="grid2">
-          <div class="box full">
-            <div class="box-h"><div class="box-t">主题</div></div>
-            <div class="hint">暂无内容</div>
-          </div>
-        </div>
+        <div id="theme-cards"></div>
       </div>
 
       <!-- 其他：更多应用（侧视转向检测 / 车机执行端） -->
@@ -2180,6 +2204,7 @@ function switchSub(name) {
   if (name === 'uiconfig') ucLoad();
   if (name === 'input' && window.gvCheck) window.gvCheck();
   if (name === 'ext-other' && window.refreshMoreApps) refreshMoreApps();
+  if (name === 'ext-theme' && window.themeListLoad) themeListLoad();
 }
 for (var si = 0; si < subtabs.length; si++) {
   subtabs[si].onclick = function () { switchSub(this.getAttribute('data-sub')); };
@@ -2792,6 +2817,138 @@ function refreshMoreApps() {
       if (op) op.style.display = s.installed ? '' : 'none';
     } catch (e) { st.textContent = '检测失败'; st.style.color = 'var(--warn)'; }
   });
+}
+
+/* ---------- 主题（扩展 → 主题）：卡片列表 + 应用 + 预览 ----------
+   应用只改 cfg.screens[].html（主题里有哪些屏就改哪些屏）并记 cfg.theme；
+   在「配置 → 页面」里手改 html 不会动 cfg.theme，所以这里的选中态不受影响。 */
+var themeInfo = null;
+
+function themeListLoad() {
+  if (!window.dash || !dash.themeList) {
+    themeInfo = null;
+    renderThemes();
+    return;
+  }
+  try { themeInfo = JSON.parse(dash.themeList()); } catch (e) { themeInfo = null; }
+  renderThemes();
+}
+
+function themeBackupBase() {
+  var b = (themeInfo && themeInfo.backupDir) || '/sdcard/Download/ov.dash';
+  return b.replace(/\/+$/, '');
+}
+
+function renderThemes() {
+  var host = document.getElementById('theme-cards');
+  if (!host) return;
+  host.innerHTML = '';
+  var cur = (cfg && cfg.theme) || 'default';
+  var dev = (themeInfo && themeInfo.device) || '';
+  var appVer = (themeInfo && themeInfo.appVer) || '';
+  var cards = [
+    { id: 'default', name: '系统默认', ver: '', desc: '跟 APK 版本走的官方页面' },
+    { id: '_mine', name: '我的修改', ver: '',
+      desc: 'Download/ov.dash 下你自己改的页面' }
+  ];
+  var list = (themeInfo && themeInfo.themes) || [];
+  list.forEach(function (t) {
+    var has = (t.models && t.models.length);
+    var meta = has ? ('适配车型 ' + t.models.join(' / ')) : '适配所有车型';
+    if (appVer) meta += ' · app ' + appVer;
+    var bad = (has && dev && t.models.indexOf(dev) < 0)
+      ? ('车型不符（本机 ' + dev + '）') : '';
+    cards.push({
+      id: t.id, name: t.name || t.id, ver: t.ver || '', desc: t.desc || '',
+      meta: meta, bad: bad, screens: t.screens || {}, previewCount: t.previewCount || 0
+    });
+  });
+  cards.forEach(function (c) { host.appendChild(themeCard(c, cur)); });
+}
+
+function themeCard(c, cur) {
+  var box = el('div', 'box t-card');
+  var h = el('div', 'box-h');
+  h.appendChild(el('div', 'box-t', c.ver ? (c.name + '  v' + c.ver) : c.name));
+  if (cur === c.id) h.appendChild(el('span', 't-on', '✓ 已应用'));
+  box.appendChild(h);
+  if (c.meta) box.appendChild(el('div', 't-meta', c.meta));
+  if (c.bad) box.appendChild(el('div', 't-meta warn', '⚠ ' + c.bad));
+  box.appendChild(el('div', 't-desc', c.desc));
+  var btns = el('div', 't-btns');
+  if (c.previewCount > 0) {
+    var bp = el('button', null, '预览');
+    bp.onclick = function () { themePreviewOpen(c); };
+    btns.appendChild(bp);
+  }
+  var ba = el('button', cur === c.id ? 'on' : null, '应用');
+  ba.onclick = function () { themeApply(c); };
+  btns.appendChild(ba);
+  box.appendChild(btns);
+  return box;
+}
+
+/* 应用：按主题里实际存在的屏（main/cluster）改 screens[].html；缺的屏不动 */
+function themeApply(c) {
+  if (!cfg) return;
+  var base = themeBackupBase();
+  var arr = cfg.screens || [];
+  var n = 0;
+  for (var i = 0; i < arr.length; i++) {
+    var s = arr[i];
+    var key = s.display === 0 ? 'main' : (s.display === 1 ? 'cluster' : '');
+    if (!key) continue;
+    var file = key === 'cluster' ? 'ui-cluster.html' : 'ui-main.html';
+    if (c.id === 'default') {
+      s.html = file;
+    } else if (c.id === '_mine') {
+      s.html = base + '/' + file;
+    } else {
+      var rel = c.screens && c.screens[key];
+      if (!rel) continue;                  /* 主题没这一屏 -> 不动 */
+      s.html = base + '/themes/' + c.id + '/' + rel;
+    }
+    n++;
+  }
+  if (!n) { toast('没有可应用的屏幕', true); return; }
+  cfg.theme = c.id;
+  saveAll();
+  renderThemes();
+}
+
+/* 预览：可能有好多张，点按钮切着看（不依赖 main/cluster 命名） */
+function themePreviewOpen(c) {
+  var list = [];
+  try { list = JSON.parse(dash.themePreview(c.id)); } catch (e) { list = []; }
+  if (!list.length) { toast('这个主题没有预览图', true); return; }
+  var idx = 0;
+  document.getElementById('sheet-h-t').textContent = '预览 · ' + c.name;
+  document.getElementById('sheet-rf').hidden = true;
+  document.getElementById('sheet-rf-t').textContent = '';
+  sheetRefresh = null;
+  var b = document.getElementById('sheet-b');
+  b.innerHTML = '';
+  var img = el('img', 't-pv-img');
+  img.setAttribute('alt', '');
+  b.appendChild(img);
+  var nav = el('div', 't-pv-nav');
+  var prev = el('button', null, '‹ 上一张');
+  var cnt = el('span', null, '');
+  var next = el('button', null, '下一张 ›');
+  function show() {
+    img.src = list[idx].data;
+    cnt.textContent = (idx + 1) + ' / ' + list.length;
+  }
+  prev.onclick = function () { idx = (idx + list.length - 1) % list.length; show(); };
+  next.onclick = function () { idx = (idx + 1) % list.length; show(); };
+  if (list.length < 2) { prev.style.display = 'none'; next.style.display = 'none'; }
+  nav.appendChild(prev);
+  nav.appendChild(cnt);
+  nav.appendChild(next);
+  b.appendChild(nav);
+  show();
+  document.getElementById('mask').className = 'mask show';
+  document.getElementById('sheet').className = 'sheet show';
 }
 
 load();

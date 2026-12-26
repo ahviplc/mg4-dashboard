@@ -39,6 +39,9 @@ final class Config {
     String live2d = "";
     /** Live2D 显示缩放系数：0.02~2（1.0 = 100%）。 */
     float l2dScale = 1.0f;
+    /** 当前选中的主题 id："default" / "_mine" / themes/<id>。只记状态，
+     *  真正生效的是 screens[].html（手改页面不会改它）。 */
+    String theme = "default";
 
     /** 行程记录：默认内部目录；选 usb 但没插盘时不降级、不记录。 */
     boolean tripEnabled = true;
@@ -143,6 +146,7 @@ final class Config {
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
         c.live2d = o.optString("live2d", c.live2d);
+        c.theme = o.optString("theme", c.theme);
         c.l2dScale = (float) o.optDouble("l2dScale", c.l2dScale);
         c.steerEnabled = o.optBoolean("steerEnabled", c.steerEnabled);
         JSONObject pl = o.optJSONObject("pilot");
@@ -227,6 +231,7 @@ final class Config {
             o.put("topCheckMs", topCheckMs);
             o.put("overlayClickable", overlayClickable);
             o.put("live2d", live2d == null ? "" : live2d);
+            o.put("theme", theme == null || theme.isEmpty() ? "default" : theme);
             o.put("l2dScale", l2dScale);
             o.put("steerEnabled", steerEnabled);
             JSONObject sk = new JSONObject();
