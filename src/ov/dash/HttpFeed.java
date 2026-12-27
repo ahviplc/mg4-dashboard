@@ -1206,6 +1206,7 @@ final class HttpFeed {
                               final String target, final String nav) {
         new Thread(new Runnable() {
             public void run() {
+                boolean queued = false;
                 try {
                     if (act != null && !act.isEmpty()) {
                         String cmd = "am start --activity-no-animation";
@@ -1213,19 +1214,34 @@ final class HttpFeed {
                         AdbShell.exec(ctx, cmd + " -n " + act, 6000);
                     }
                     TopWatcher w = TopWatcher.instance;
-                    if (w == null) { Log.e(TAG, "act: a11y not ready"); return; }
-                    boolean navOk = true;
+                    if (w == null) {
+                        Log.e(TAG, "act: a11y not ready");
+                        return;
+                    }
+                    /* 不阻塞：页面冷启动多慢都行，节点出现就点；新的 act 会顶掉旧的。
+                       回桌面放到「动作结束（成功/放弃）」的回调里，别刚发起就把设置踢走。 */
+                    java.util.List<String> seq = new java.util.ArrayList<String>();
                     if (nav != null && !nav.isEmpty()) {
                         for (String n : nav.split(",")) {
-                            if (!w.click(n, 1500)) { navOk = false; break; }
+                            if (n != null && !n.isEmpty()) seq.add(n);
                         }
                     }
-                    boolean ok = navOk && w.click(target, 1500);
-                    Log.e(TAG, "act " + target + " ok=" + ok);
+                    if (target != null && !target.isEmpty()) seq.add(target);
+                    w.startAct(seq.toArray(new String[0]), new Runnable() {
+                        public void run() {
+                            if (act == null || act.isEmpty()) return;
+                            try {
+                                AdbShell.exec(ctx, "am start -a android.intent.action.MAIN"
+                                        + " -c android.intent.category.HOME", 4000);
+                            } catch (Throwable ignore) {}
+                        }
+                    });
+                    queued = true;
                 } catch (Throwable t) {
                     Log.e(TAG, "act fail: " + t);
                 } finally {
-                    if (act != null && !act.isEmpty()) {
+                    /* 没交给 TopWatcher（没实例/异常）才在这里收尾，行为跟以前一致 */
+                    if (!queued && act != null && !act.isEmpty()) {
                         try {
                             AdbShell.exec(ctx, "am start -a android.intent.action.MAIN"
                                     + " -c android.intent.category.HOME", 4000);

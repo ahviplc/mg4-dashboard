@@ -1,6 +1,8 @@
 package ov.dash;
 
 import android.accessibilityservice.AccessibilityService;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -236,19 +238,16 @@ public class TopWatcher extends AccessibilityService {
     }
 
     /**
-     * 轮询等待目标出现并点击。
+     * 找一次并点一次（不等待）：命中并点了返回 true。
      * 支持两种目标：
      *   普通文字  —— 按文字找（会被合并节点漏掉，能用 id 就别用文字）
      *   @viewId  —— 按 view-id 找，最可靠；@id#n 取第 n 个（同一 id 多节点时）
      * 只认设置页的树，否则会拿到桌面的树把桌面上的同名文字点掉。
      */
-    boolean click(String target, int timeoutMs) {
+    boolean clickOnce(String target) {
         if (!connected) {
-            Log.e(TAG, "click: a11y not connected");
             return false;
         }
-        long t0 = System.currentTimeMillis();
-        int loops = 0;
         boolean byId = target.startsWith("@");
         String viewId = null;
         int nth = 0;
@@ -265,45 +264,138 @@ public class TopWatcher extends AccessibilityService {
             }
             viewId = SETTINGS_PKG + ":id/" + spec;
         }
+        try {
+            java.util.List<AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (AccessibilityWindowInfo w : wins) {
+                    AccessibilityNodeInfo root = w.getRoot();
+                    if (root == null || !SETTINGS_PKG.contentEquals(root.getPackageName())) {
+                        continue;
+                    }
+                    AccessibilityNodeInfo hit = byId
+                            ? findById(root, viewId, nth) : findClickable(root, target);
+                    if (hit != null) {
+                        boolean ok = hit.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                        if (!ok) {
+                            /* 有些行容器声明了 clickable 但不响应无障碍点击，
+                               真正的开关在它的子节点里 */
+                            AccessibilityNodeInfo inner = firstClickable(hit, 0);
+                            if (inner != null) {
+                                ok = inner.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                            }
+                        }
+                        Log.e(TAG, "click " + target + " -> " + ok);
+                        return ok;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            Log.e(TAG, "clickOnce fail: " + t);
+        }
+        return false;
+    }
+
+    /** 轮询等待目标出现并点击（阻塞版，给 /act 单点等同步场景用）。 */
+    boolean click(String target, int timeoutMs) {
+        if (!connected) {
+            Log.e(TAG, "click: a11y not connected");
+            return false;
+        }
+        long t0 = System.currentTimeMillis();
+        int loops = 0;
         long deadline = t0 + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
             loops++;
+            if (clickOnce(target)) {
+                Log.e(TAG, "click " + target + " loops=" + loops
+                        + " cost=" + (System.currentTimeMillis() - t0) + "ms");
+                return true;
+            }
             try {
-                java.util.List<AccessibilityWindowInfo> wins = getWindows();
-                if (wins != null) {
-                    for (AccessibilityWindowInfo w : wins) {
-                        AccessibilityNodeInfo root = w.getRoot();
-                        if (root == null || !SETTINGS_PKG.contentEquals(root.getPackageName())) {
-                            continue;
-                        }
-                        AccessibilityNodeInfo hit = byId
-                                ? findById(root, viewId, nth) : findClickable(root, target);
-                        if (hit != null) {
-                            boolean ok = hit.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                            if (!ok) {
-                                /* 有些行容器声明了 clickable 但不响应无障碍点击，
-                                   真正的开关在它的子节点里 */
-                                AccessibilityNodeInfo inner = firstClickable(hit, 0);
-                                if (inner != null) {
-                                    ok = inner.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                                }
-                            }
-                            Log.e(TAG, "click " + target + " -> " + ok + " loops=" + loops
-                                    + " cost=" + (System.currentTimeMillis() - t0) + "ms");
-                            return ok;
-                        }
-                    }
-                }
                 Thread.sleep(40);
             } catch (InterruptedException ie) {
-                break;
-            } catch (Throwable t) {
-                Log.e(TAG, "click fail: " + t);
                 break;
             }
         }
         Log.e(TAG, "click timeout: " + target + " loops=" + loops);
         return false;
+    }
+
+    /* ---------------- 异步点 UI（act）：不阻塞、不依赖无障碍事件，只认最新一次 ----------------
+       步进点击序列（nav… + target）：页面冷启动多久都行，节点一出现就点；
+       新的 act 会顶掉旧的（gen），所以用户中途再点别的不会两条动作打架。 */
+    static final long ACT_RETRY_MS = 300;
+    static final long ACT_MAX_MS = 10000;
+    private static int actGen;
+    private static String[] actSteps;
+    private static int actIdx;
+    private static long actDeadline;
+    private static Runnable actDone;
+    private static Handler actH;
+
+    /** 提交一次点击序列。任意线程可调；会立即覆盖上一个未完成的序列。 */
+    void startAct(final String[] steps, final Runnable done) {
+        if (actH == null) {
+            actH = new Handler(Looper.getMainLooper());
+        }
+        actH.post(new Runnable() {
+            @Override
+            public void run() {
+                actGen++;
+                actSteps = steps;
+                actIdx = 0;
+                actDone = done;
+                actDeadline = System.currentTimeMillis() + ACT_MAX_MS;
+                tryAct(actGen);
+            }
+        });
+    }
+
+    private void tryAct(final int g) {
+        if (g != actGen) {
+            return;                                   /* 被新的 act 代替了 */
+        }
+        if (!connected) {
+            endAct(g, false, "a11y off");
+            return;
+        }
+        if (actSteps == null || actIdx >= actSteps.length) {
+            endAct(g, true, "empty");
+            return;
+        }
+        if (System.currentTimeMillis() > actDeadline) {
+            endAct(g, false, "timeout");
+            return;
+        }
+        String step = actSteps[actIdx];
+        boolean ok = clickOnce(step);
+        if (ok) {
+            actIdx++;
+            if (actIdx >= actSteps.length) {
+                endAct(g, true, "ok");
+                return;
+            }
+        }
+        actH.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                tryAct(g);
+            }
+        }, ACT_RETRY_MS);
+    }
+
+    private void endAct(int g, boolean ok, String why) {
+        if (g != actGen) {
+            return;
+        }
+        actGen++;                                     /* 作废本条及后续重试 */
+        actSteps = null;
+        Runnable r = actDone;
+        actDone = null;
+        if (r != null) {
+            /* 回调里要做 adb / 网络 IO，不能在主线程跑（主线程 socket 会抛 NetworkOnMainThread） */
+            new Thread(r, "ovdash-actdone").start();
+        }
     }
 
     /**
