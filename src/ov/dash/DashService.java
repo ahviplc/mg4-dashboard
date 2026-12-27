@@ -302,6 +302,7 @@ public class DashService extends Service {
                     bootPerm = "done";
                     /* 媒体重置依赖 adb，等权限自检确认真 adb 后再起（避免抢通道/白等超时） */
                     resetMediaOnce();
+                    resetCarlinkOnce();
                 } catch (Throwable t) {
                     Log.e(TAG, "perms thread fail: " + t);
                     bootPerm = "fail:" + t;
@@ -827,6 +828,8 @@ public class DashService extends Service {
         bootMedia = "media";
         mediaCenterResetDone = false;
         resetMediaOnce();
+        carlinkResetDone = false;
+        resetCarlinkOnce();
     }
 
 
@@ -841,6 +844,7 @@ public class DashService extends Service {
         cfg.refresh = fresh.refresh;
         cfg.topCheckMs = fresh.topCheckMs;
         cfg.mediaCenterReset = fresh.mediaCenterReset;
+        cfg.carlinkReset = fresh.carlinkReset;
         cfg.httpEnabled = fresh.httpEnabled;
         cfg.httpPort = fresh.httpPort;
         if (httpChanged) {
@@ -1746,6 +1750,48 @@ public class DashService extends Service {
 
     private String pidOfMedia() throws Exception {
         return AdbShell.exec(DashService.this, "pidof com.zone.service.mediacenter", 3000).trim();
+    }
+
+    /** 生态互联（CarLink）小窗同理：force-stop 后靠 CarLinkControllerService 的绑定
+     *  被 AMS 立刻拉起（实测 68ms），窗口重新 addView 就排到浮层上面。
+     *  开关见 cfg.carlinkReset（默认关）。 */
+    private boolean carlinkResetDone;
+    private volatile boolean carlinkResetRunning;
+
+    private void resetCarlinkOnce() {
+        if (carlinkResetDone || !cfg.carlinkReset) {
+            return;
+        }
+        if (carlinkResetRunning) {
+            Log.e(TAG, "carlink reset 已在跑，跳过重复调用");
+            return;
+        }
+        carlinkResetRunning = true;
+        carlinkResetDone = true;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String before = AdbShell.exec(DashService.this,
+                            "pidof com.zone.service.carlink", 3000).trim();
+                    /* 只 force-stop，不主动 start（同 media：主动 startForegroundService 会 ANR） */
+                    AdbShell.exec(DashService.this,
+                            "am force-stop com.zone.service.carlink", 5000);
+                    String after = "";
+                    for (int i = 0; i < 30; i++) {
+                        try { Thread.sleep(1000); } catch (InterruptedException ignore) {}
+                        after = AdbShell.exec(DashService.this,
+                                "pidof com.zone.service.carlink", 3000).trim();
+                        if (!after.isEmpty()) break;
+                    }
+                    Log.e(TAG, "reset carlink " + before + " -> "
+                            + (after.isEmpty() ? "(未恢复)" : after));
+                } catch (Throwable t) {
+                    Log.e(TAG, "reset carlink fail: " + t);
+                } finally {
+                    carlinkResetRunning = false;
+                }
+            }
+        }, "ovdash-carlinkreset").start();
     }
 
     /** 调试：查当前前台包名（需要 GET_USAGE_STATS appop）。 */

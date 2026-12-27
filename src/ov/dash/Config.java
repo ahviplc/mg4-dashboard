@@ -30,6 +30,8 @@ final class Config {
      *  addView 顺序叠，浮层挂上就压住卡片；重启让卡片重新 addView 排到上面。
      *  只在启动时执行一次，此时通常尚未播放。 */
     boolean mediaCenterReset = true;
+    /** 启动时重启一次生态互联（CarLink）服务：同理让小窗重新 addView 排到浮层上面。默认关。 */
+    boolean carlinkReset = false;
     int httpPort = 8090;
     /** 安装 APK 时指定的 installer 包名：车机 launcher 只认商店装出来的包。
      *  商店改名或者不需要桌面图标时可以改这里，不用重新编译。 */
@@ -148,6 +150,7 @@ final class Config {
         c.topCheckMs = o.optInt("topCheckMs", c.topCheckMs);
         c.overlayClickable = o.optBoolean("overlayClickable", c.overlayClickable);
         c.mediaCenterReset = o.optBoolean("mediaCenterReset", c.mediaCenterReset);
+        c.carlinkReset = o.optBoolean("carlinkReset", c.carlinkReset);
         c.live2d = o.optString("live2d", c.live2d);
         c.theme = o.optString("theme", c.theme);
         c.market = o.optString("market", c.market);
@@ -238,6 +241,8 @@ final class Config {
             o.put("theme", theme == null || theme.isEmpty() ? "default" : theme);
             o.put("market", market == null ? "" : market);
             o.put("l2dScale", l2dScale);
+            o.put("mediaCenterReset", mediaCenterReset);
+            o.put("carlinkReset", carlinkReset);
             o.put("steerEnabled", steerEnabled);
             JSONObject sk = new JSONObject();
             for (Map.Entry<String, String> e : steerKeys.entrySet()) {
