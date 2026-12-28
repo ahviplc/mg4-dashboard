@@ -1579,10 +1579,12 @@ window.onData = function (d) {
     if (holdOk('acDir', sameArr(dirv, acDir))) acDir = dirv;
   }
   syncAcMode();
-  if (d.FL_TIRE_PRESSURE != null) tp[0] = d.FL_TIRE_PRESSURE;
-  if (d.FR_TIRE_PRESSURE != null) tp[1] = d.FR_TIRE_PRESSURE;
-  if (d.RL_TIRE_PRESSURE != null) tp[2] = d.RL_TIRE_PRESSURE;
-  if (d.RR_TIRE_PRESSURE != null) tp[3] = d.RR_TIRE_PRESSURE;
+  /* 胎压：TIRE_PRESSURE + position（keys.txt 里 four 条，输出 TIRE_PRESSURE_0..3），
+     和设置 App 的 getTirePressure(pos) 同一路；车机有变化就推，推了服务端会把 4 个 pos 全重读 */
+  if (d.TIRE_PRESSURE_0 != null) tp[0] = d.TIRE_PRESSURE_0;
+  if (d.TIRE_PRESSURE_1 != null) tp[1] = d.TIRE_PRESSURE_1;
+  if (d.TIRE_PRESSURE_2 != null) tp[2] = d.TIRE_PRESSURE_2;
+  if (d.TIRE_PRESSURE_3 != null) tp[3] = d.TIRE_PRESSURE_3;
 
   /* GPS：不管动不动都记下当前位置，停车时也能显示位置和朝向 */
   if (d.lat != null && d.lon != null && isFinite(d.lat) && isFinite(d.lon)) {

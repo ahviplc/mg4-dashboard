@@ -172,13 +172,8 @@ FARE_WELL_LIGHT_MODE|light
 FCT_SYS_SEL|ads
 FCW_SYSFLT_STS|ads
 FIND_MY_CAR|doorlock
-FL_TIRE_PRESSURE|vehicleCommon
-FL_TIRE_STS|vehicleCommon
 FOG_LIGHT_STATUS|light
 FOTA_STATUS|vehicleCommon
-FR_CUR_TIRE_PRESSURE|vehicleCommon
-FR_TIRE_PRESSURE|vehicleCommon
-FR_TIRE_STS|vehicleCommon
 GEAR|vehicleCommon
 HDC|brake
 HEAD_LIGHT_HIGH_LEVEL|light
@@ -364,9 +359,6 @@ REMOTE_VEHICLE_INSPECT|vehicleCommon
 RESERVATION_CUTOFF|bms
 RESERVATION_TIME|bms
 RFCTAWRNNG|ads
-RL_CUR_TIRE_PRESSURE|vehicleCommon
-RL_TIRE_PRESSURE|vehicleCommon
-RL_TIRE_STS|vehicleCommon
 RMND_PARK_IO|bms
 RMND_PWR_OFFIO|bms
 ROADINCENTSTZ|ads
@@ -374,9 +366,10 @@ RPILOT_ECO_MODE_STATUS|ads
 RPILOT_ECO_MODE_SW_AVAILABLE|ads
 RPILOT_ECO_PROGRESS|ads
 RRCT_A_WRNNG|ads
-RR_CUR_TIRE_PRESSURE|vehicleCommon
-RR_TIRE_PRESSURE|vehicleCommon
-RR_TIRE_STS|vehicleCommon
+TIRE_PRESSURE,position:0|vehicleCommon|左前胎压
+TIRE_PRESSURE,position:1|vehicleCommon|右前胎压
+TIRE_PRESSURE,position:2|vehicleCommon|左后胎压
+TIRE_PRESSURE,position:3|vehicleCommon|右后胎压
 R_LOGO_LIGHT_STATUS|light
 SCREEN_TYPE|vehicleCommon
 SCRWSCNSEATMVMNTSTS|seat

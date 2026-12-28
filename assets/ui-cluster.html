@@ -470,10 +470,11 @@ body.strip #foot .ma{left:440px;right:392px;top:0;height:48px;line-height:48px;f
     aecEl.textContent = (a == null || isNaN(a) ? '--' : Number(a).toFixed(1));
 
     /* 胎压（kPa，推荐 250）：<200 或 >300 红，230~270 之外琥珀 */
-    [['tfl', 'fl', d.FL_TIRE_PRESSURE],
-     ['tfr', 'fr', d.FR_TIRE_PRESSURE],
-     ['trl', 'rl', d.RL_TIRE_PRESSURE],
-     ['trr', 'rr', d.RR_TIRE_PRESSURE]].forEach(function (it) {
+    [['tfl', 'fl', d.TIRE_PRESSURE_0],
+     ['tfr', 'fr', d.TIRE_PRESSURE_1],
+     ['trl', 'rl', d.TIRE_PRESSURE_2],
+     ['trr', 'rr', d.TIRE_PRESSURE_3]
+     ].forEach(function (it) {
       var el = document.getElementById(it[0]);
       var pv = it[2];
       var ok = pv != null && !isNaN(pv);
