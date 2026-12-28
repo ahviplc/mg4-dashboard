@@ -394,6 +394,8 @@
     display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
   .t-card .box-h{margin-bottom:12px}
   .t-on{font-size:15px;font-weight:600;color:var(--ok)}
+  .t-hr{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+  .t-hr .icon-btn{margin-left:10px}
   .t-meta{font-size:15px;color:var(--text3);line-height:1.7}
   .t-meta.warn{color:var(--warn)}
   .t-desc{font-size:16px;color:var(--text2);line-height:1.6;margin-top:10px;
@@ -415,6 +417,27 @@
     border:1px solid var(--border2);color:var(--text-btn)}
   .t-pv-nav button:active{background:var(--bg-hover)}
   .t-pv-nav span{font-size:17px;color:var(--text2);min-width:88px;text-align:center}
+  /* 确认弹窗（居中，同主题色系；按钮常规大小、右下角对齐） */
+  .cmask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transition:opacity .15s;z-index:60}
+  .cmask.show{opacity:1;pointer-events:auto}
+  .cdlg{position:fixed;left:50%;top:50%;width:640px;max-width:calc(100% - 80px);
+    background:var(--bg-card);border:1px solid var(--border);border-radius:14px;
+    box-shadow:0 18px 48px rgba(0,0,0,.5);opacity:0;pointer-events:none;
+    -webkit-transform:translate(-50%,-50%) scale(.97);transform:translate(-50%,-50%) scale(.97);
+    transition:opacity .15s,-webkit-transform .15s,transform .15s;z-index:61}
+  .cdlg.show{opacity:1;pointer-events:auto;
+    -webkit-transform:translate(-50%,-50%) scale(1);transform:translate(-50%,-50%) scale(1)}
+  .cdlg-t{padding:24px 28px 0;font-size:19px;font-weight:600;color:var(--text)}
+  .cdlg-b{padding:14px 28px 4px;font-size:17px;line-height:1.75;color:var(--text2)}
+  .cdlg-f{display:-webkit-flex;display:flex;-webkit-justify-content:flex-end;
+    justify-content:flex-end;padding:18px 24px 22px}
+  .cbtn{margin-left:14px;padding:11px 26px;border-radius:9px;font-size:17px;font-weight:600;
+    font-family:inherit;cursor:pointer;background:transparent;color:var(--text2);
+    border:1px solid var(--border2)}
+  .cbtn:active{background:var(--bg-hover)}
+  .cbtn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+  .cbtn.pri:active{background:var(--accent2)}
   /* 卡片区顶部备注条（线上清单加载中/连接不上）：占独立一行，不占卡片位 */
   .t-note{-webkit-flex:0 0 auto;flex:0 0 auto;width:calc(100% - 20px);
     margin:0 20px 20px 0;padding:10px 16px;border-radius:10px;
@@ -857,6 +880,15 @@
 </div>
 
 <div class="tmask" id="tmask"></div>
+<div class="cmask" id="cmask"></div>
+<div class="cdlg" id="cdlg">
+  <div class="cdlg-t" id="cdlg-t"></div>
+  <div class="cdlg-b" id="cdlg-b"></div>
+  <div class="cdlg-f">
+    <button class="cbtn" id="cdlg-no">取消</button>
+    <button class="cbtn pri" id="cdlg-ok">确定</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 <div class="mask" id="mask"></div>
 <div class="sheet" id="sheet">
@@ -2441,22 +2473,16 @@ document.getElementById('btn-backup').onclick = function () {
 };
 
 /* 导入会覆盖配置和行程库，点两次才执行，不用弹框（车机输入法不稳） */
-var importArmed = 0;
+/* 从 Download 导入：确认后才执行 */
 document.getElementById('btn-import').onclick = function () {
-  var btn = this;
-  var now = Date.now();
-  if (now - importArmed > 4000) {
-    importArmed = now;
-    btn.textContent = '再点一次确认';
-    setTimeout(function () {
-      if (Date.now() - importArmed >= 4000) btn.textContent = '导入';
-    }, 4000);
-    return;
-  }
-  importArmed = 0;
-  btn.textContent = '导入';
-  var err = dash.importAll();
-  toast(err ? ('导入失败：' + err) : '已导入，正在重载', !!err);
+  if (!window.dash || !dash.importAll) { toast('预览环境不支持', true); return; }
+  confirmDlg('从 Download 导入',
+    '用 Download/ov.dash 里的 config.json 与行程库覆盖当前数据，然后重启服务。',
+    '导入', function () {
+      var err = '';
+      try { err = dash.importAll(); } catch (e) { err = String(e); }
+      toast(err ? ('导入失败：' + err) : '已导入，正在重载', !!err);
+    });
 };
 
 document.getElementById('close').addEventListener('click', function () {
@@ -3001,7 +3027,22 @@ function themeCard(c, cur) {
   var box = el('div', 'box t-card');
   var h = el('div', 'box-h');
   h.appendChild(el('div', 'box-t', c.ver ? (c.name + '  v' + c.ver) : c.name));
-  if (cur === c.id) h.appendChild(el('span', 't-on', '✓ 已应用'));
+  /* 右上角：已应用标记 + 「我的修改」独有的同步最新脚本图标 */
+  var hr = null;
+  if (cur === c.id) {
+    hr = el('div', 't-hr');
+    hr.appendChild(el('span', 't-on', '✓ 已应用'));
+  }
+  if (c.id === '_mine') {
+    if (!hr) hr = el('div', 't-hr');
+    var bs = el('button', 'icon-btn');
+    bs.title = '同步最新脚本';
+    bs.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>'
+      + '<path d="M20.5 3.5V9H15"/></svg>';
+    bs.onclick = function () { syncMineJs(); };
+    hr.appendChild(bs);
+  }
+  if (hr) h.appendChild(hr);
   box.appendChild(h);
   if (c.meta) box.appendChild(el('div', 't-meta', c.meta));
   if (c.bad) box.appendChild(el('div', 't-meta warn', '⚠ ' + c.bad));
@@ -3034,6 +3075,36 @@ function themeCard(c, cur) {
   btns.appendChild(ba);
   box.appendChild(btns);
   return box;
+}
+
+/* 「我的修改」同步最新脚本：media 的 acts.js / pet.js / voice.js 覆盖到 Download/ov.dash
+   （只动 js，用户改的 html 不碰；Java 侧同步完广播 reload 让新 js 生效） */
+/* 通用确认弹窗（居中）：标题 + 正文 + 右下角「取消 / 确定」 */
+function closeConfirm() {
+  document.getElementById('cmask').className = 'cmask';
+  document.getElementById('cdlg').className = 'cdlg';
+}
+function confirmDlg(title, text, okText, onOk) {
+  document.getElementById('cdlg-t').textContent = title;
+  document.getElementById('cdlg-b').textContent = text;
+  document.getElementById('cdlg-ok').textContent = okText || '确定';
+  document.getElementById('cdlg-no').onclick = closeConfirm;
+  document.getElementById('cmask').onclick = closeConfirm;
+  document.getElementById('cdlg-ok').onclick = function () { closeConfirm(); if (onOk) onOk(); };
+  document.getElementById('cmask').className = 'cmask show';
+  document.getElementById('cdlg').className = 'cdlg show';
+}
+
+/* 「我的修改」同步最新脚本：确认后才用 APK assets 的 acts/pet/voice.js 覆盖 Download/ov.dash */
+function syncMineJs() {
+  if (!window.dash || !dash.syncMine) { toast('预览环境不支持', true); return; }
+  confirmDlg('同步最新脚本',
+    '用当前版本 APK 里的官方 acts.js / pet.js / voice.js 覆盖 Download/ov.dash 下的同名文件。你的 html 页面不会被改。',
+    '同步', function () {
+      var err = '';
+      try { err = dash.syncMine(); } catch (e) { err = String(e); }
+      toast(err ? ('同步失败：' + err) : '同步完成', !!err);
+    });
 }
 
 /* 下载并安装主题（zip 由 Java 校 sha256 + 解压 + 黑名单过滤） */

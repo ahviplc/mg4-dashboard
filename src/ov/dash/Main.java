@@ -20,6 +20,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.InputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -370,6 +371,63 @@ public class Main extends Activity {
                     jsCall2("onThemeRemote", off ? "" : body, off);
                 }
             }, "ovdash-themeremote").start();
+        }
+
+        /** 「我的修改」同步最新脚本：把 APK assets 里的系统 js（acts/pet/voice）写到
+         *  Download/ov.dash/。源必须是 assets（media 里那份可能被改过）。
+         *  html 是用户改的，一律不碰；keys.txt 不在这里。返回空串=成功，否则错误文本。 */
+        @JavascriptInterface
+        public String syncMine() {
+            try {
+                File dst = new File(android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS), "ov.dash");
+                if (!dst.exists() && !dst.mkdirs()) {
+                    return "建目录失败: " + dst;
+                }
+                String[] js = new String[]{"acts.js", "pet.js", "voice.js"};
+                int n = 0;
+                for (int i = 0; i < js.length; i++) {
+                    if (copyAsset(js[i], new File(dst, js[i]))) {
+                        n++;
+                    }
+                }
+                if (n == 0) {
+                    return "APK 里没有可同步的 js";
+                }
+                /* js 换了要重载页面才生效（跟设置保存的 full 重载走同一条路） */
+                sendBroadcast(new Intent(DashService.ACTION_RELOAD).setPackage(getPackageName()));
+                Log.e(TAG, "syncMine " + n + " js (assets) -> " + dst);
+                return "";
+            } catch (Throwable t) {
+                Log.e(TAG, "syncMine fail: " + t);
+                return String.valueOf(t);
+            }
+        }
+
+        /** 把 APK assets 里的一个文件写到 dst（覆盖）。成功 true。 */
+        private boolean copyAsset(String name, File dst) {
+            InputStream in = null;
+            java.io.FileOutputStream out = null;
+            try {
+                in = getAssets().open(name);
+                out = new java.io.FileOutputStream(dst);
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                return true;
+            } catch (Throwable t) {
+                Log.e(TAG, "copyAsset " + name + " fail: " + t);
+                return false;
+            } finally {
+                if (in != null) {
+                    try { in.close(); } catch (Throwable ignore) { }
+                }
+                if (out != null) {
+                    try { out.close(); } catch (Throwable ignore) { }
+                }
+            }
         }
 
         /** 线上「更多应用」清单（异步，失败静默）：回调 window.onAppsRemote(json, offline)。 */
