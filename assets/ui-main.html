@@ -97,6 +97,22 @@ var CARD_H = (PLOT_BOT - PLOT_TOP - GAP) / 2;
 /* 桌面宠物（pet.js）：默认位置在罗盘卡左下角 */
 Pet.init({ W: W, H: H, homeX: COL2_X + Pet.R + 22, homeY: PLOT_BOT - Pet.R - 20 });
 
+/* 双击宠物：全关（专注模式 + 左侧控制卡片一起藏）/ 再双击全开。
+   单击的专注模式不动卡片（卡片照常显示）。 */
+var cardHidden = false;
+Pet.onDoubleClick = function () {
+  if (cardHidden) {
+    cardHidden = false;
+    Pet.focus = false;                /* 全开 */
+  } else {
+    cardHidden = true;
+    Pet.focus = true;                 /* 全关：专注模式 + 卡片 */
+  }
+  if (Pet.savePos) Pet.savePos();       /* 专注状态跟着持久化 */
+};
+/* 单击（切专注模式）时：控制卡片一定是打开状态 */
+Pet.onClick = function () { cardHidden = false; };
+
 /* ---- 数据 ---- */
 var MAX_SAMPLES = 20000;
 var samples = [];
@@ -1243,7 +1259,11 @@ function draw() {
     drawCompass(COL2_X, PLOT_TOP, COL2_W, PLOT_BOT - PLOT_TOP);
     drawInfo();
   }
-  drawCard();        /* 卡片画完再画宠物，宠物就压在卡片上面 */
+  if (cardHidden) {
+    cardHit.length = 0;            /* 卡片被双击藏起来了：命中区也要清掉 */
+  } else {
+    drawCard();                    /* 卡片画完再画宠物，宠物就压在卡片上面 */
+  }
   Pet.draw(ctx, LAST_DT);
 }
 

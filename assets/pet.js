@@ -509,6 +509,8 @@
     if (i >= 0) core.setParameterValueByIndex(i, core.getParameterValueByIndex(i) * f);
   }
 
+  Pet.savePos = savePetPos;   /* 外部改了 Pet.focus 后也能落盘 */
+
   /* ---- 对外接口 ---- */
 
   Pet.init = function (o) {
@@ -623,15 +625,28 @@
     return true;
   };
 
+  /* 单击 = 切专注（延迟 260ms 等第二下）；双击 = 叫 ui-main 关/开控制卡片 */
+  var clickTimer = 0;
   Pet.touchEnd = function () {
     if (!dragging) return false;
     dragging = false;
     if (moved) {
       savePetPos();                     /* 拖动结束持久化位置 */
     } else if (Date.now() - startT < 400) {
-      Pet.focus = !Pet.focus;           /* 点击切换专注模式 */
-      savePetPos();                     /* 专注状态也持久化 */
-      if (Pet.on && l2dModel) l2dModel.motion('Tap').catch(function () {});
+      if (clickTimer) {                 /* 第二下 → 双击 */
+        clearTimeout(clickTimer);
+        clickTimer = 0;
+        if (Pet.onDoubleClick) Pet.onDoubleClick();
+        if (Pet.on && l2dModel) l2dModel.motion('Tap').catch(function () {});
+      } else {
+        clickTimer = setTimeout(function () {
+          clickTimer = 0;
+          Pet.focus = !Pet.focus;       /* 单击：切换专注模式 */
+          if (Pet.onClick) Pet.onClick();   /* 单击时卡片必须是打开的 */
+          savePetPos();                 /* 专注状态也持久化 */
+          if (Pet.on && l2dModel) l2dModel.motion('Tap').catch(function () {});
+        }, 260);
+      }
     }
     return true;
   };
