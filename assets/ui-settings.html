@@ -835,7 +835,7 @@
             <div class="v ver-v">
             <button class="upd solo" id="btn-l2d-install">
             <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
-            下载支持包
+            <span id="l2d-install-t">下载支持包</span>
             </button>
             </div>
             </div>
@@ -2368,21 +2368,32 @@ function refreshCarCmd() {
 document.getElementById('btn-carcmd-refresh').onclick = refreshCarCmd;
 
 /* 桌面宠物（Live2D）：支持包状态 + 模型选择（模型 json 固定在 live2d/model 下） */
+var LIVE2D_MIN_VER = 2;   /* 运行库最低版本，跟 Java Updater.LIVE2D_MIN_VER 对齐 */
+
 function refreshL2D() {
   var v = document.getElementById('l2d-lib');
   var m = document.getElementById('l2d-model');
+  var btnT = document.getElementById('l2d-install-t');
   if (!window.dash || !dash.live2dStatus) { v.textContent = '预览环境不支持'; return; }
-  var ready = false;
-  try { ready = JSON.parse(dash.live2dStatus()).ready; }
+  var st = null;
+  try { st = JSON.parse(dash.live2dStatus()); }
   catch (e) { v.textContent = '检测失败'; v.style.color = 'var(--warn)'; return; }
+  var ready = !!(st && st.ready);
+  var ver = (st && st.ver) || 0;
+  var minVer = (st && st.minVer) || LIVE2D_MIN_VER;
+  var need = !!(st && st.needUpdate);
   var cur = (cfg && cfg.live2d) || '';
-  if (ready) {
-    v.textContent = cur ? '已启用' : '已安装';
+  if (need) {
+    v.textContent = '已安装 v' + ver + '，需更新到 v' + minVer;
+    v.style.color = 'var(--warn)';
+  } else if (ready) {
+    v.textContent = (cur ? '已启用' : '已安装') + (ver ? ' v' + ver : '');
     v.style.color = cur ? '' : '#a35f00';
   } else {
     v.textContent = '未安装';
     v.style.color = 'var(--warn)';
   }
+  if (btnT) btnT.textContent = (need || !ready) ? (ready ? '更新支持包' : '下载支持包') : '重新下载';
   m.textContent = cur ? cur.split('/').pop() : '内置宠物';
   m.title = cur;
 }

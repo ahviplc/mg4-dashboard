@@ -277,10 +277,40 @@ final class Updater {
     }
 
     /** 设置页用：{"ready":true/false}。 */
+    /** Live2D 运行库最低版本：lib/version.txt 里的整数。
+     *  v1 = 4.x 时代（没有这个文件）；v2 = 换成 Cubism Core 5（支持 moc3 v5）。 */
+    static final int LIVE2D_MIN_VER = 2;
+
+    /** 本地运行库版本：读 live2d/lib/version.txt，没有/坏了当 v1（老包）。 */
+    static int live2dVer() {
+        try {
+            File f = new File(LIVE2D_LIB, "version.txt");
+            if (!f.isFile()) {
+                return 1;
+            }
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new FileInputStream(f), "UTF-8"));
+            try {
+                String line = r.readLine();
+                int v = line == null ? 0 : Integer.parseInt(line.trim());
+                return v > 0 ? v : 1;
+            } finally {
+                r.close();
+            }
+        } catch (Throwable t) {
+            return 1;
+        }
+    }
+
     static String live2dStatus() {
         JSONObject o = new JSONObject();
         try {
-            o.put("ready", live2dReady());
+            boolean ready = live2dReady();
+            int ver = ready ? live2dVer() : 0;
+            o.put("ready", ready);
+            o.put("ver", ver);
+            o.put("minVer", LIVE2D_MIN_VER);
+            o.put("needUpdate", ready && ver < LIVE2D_MIN_VER);
         } catch (Throwable ignore) {
             // ignore
         }
