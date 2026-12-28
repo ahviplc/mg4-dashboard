@@ -79,10 +79,10 @@
      look: 方向盘归一化（打满 ±540°）
      ex:   速度 0~1（130km/h 封顶）
      lid:  眼皮（电量低 → 半闭）
-     asleep: P 档，或 D 档自动驻车 */
+     asleep: 只有 D 档自动驻车（等红灯）才算睡；P 档不算（停车时大家看着它，要睁眼） */
   function mood() {
     return {
-      asleep: gear === 2 || (gear === 5 && autoHold),
+      asleep: gear === 5 && autoHold,
       rev: gear === 3,
       neutral: gear === 4,
       lid: soc < 20 ? 0.34 : soc < 40 ? 0.66 : soc < 60 ? 0.86 : 1,
@@ -368,7 +368,7 @@
 
   function l2dExprSlot() {
     if (doorOpen) return 'doorOpen';
-    if (gear === 2 || (gear === 5 && autoHold)) return 'asleep';
+    if (gear === 5 && autoHold) return 'asleep';   /* P 档不算睡，见 mood() */
     if (gear === 3) return 'reverse';
     if (gear === 4) return 'neutral';
     if (turnLamp === 1) return 'turnLeft';
@@ -482,7 +482,7 @@
     /* 开方：实际开车方向盘大多 ±90° 以内，线性映射只有 5，被 Idle 的摇摄淹没 */
     var la = (look < 0 ? -1 : 1) * Math.pow(Math.abs(look), 0.55);
     var yAdd = -6 + ex * 12;             /* 低速低头（专注）→ 高速抬头（从容） */
-    if (md.asleep) { lid = 0; yAdd -= 8; }   /* P 档 / D 档驻车：闭眼 + 低头 */
+    if (md.asleep) { lid = 0; yAdd -= 8; }   /* D 档自动驻车：闭眼 + 低头（P 档不算） */
     else if (md.neutral) { lid = 0; }        /* N 档：眼睛一条线（跟 2D 一样） */
 
     /* mark 的 Idle 自己就把 AngleX 甩到 ±19（每 0.63s 换向），add 会被 clamp、
