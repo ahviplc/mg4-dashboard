@@ -449,16 +449,30 @@ final class Updater {
 
     /** 下载并安装主题 zip：sha256 校验 → 解到 themes/<id>/（黑名单过滤）。成功回 null。 */
     static String installTheme(Context ctx, String id, String url, String sha256, Cb cb) {
+        return installZip(ctx, id, url, sha256, cb, new File(Paths.backupDir(), "themes"),
+                "manifest.json", null, "主题");
+    }
+
+    /** 下载并安装一个萌宠模型 zip：解到 live2d/model/<id>/（黑名单同主题）。 */
+    static String installPet(Context ctx, String id, String url, String sha256, Cb cb) {
+        return installZip(ctx, id, url, sha256, cb, new File(LIVE2D_DIR, "model"),
+                null, ".model3.json", "模型");
+    }
+
+    /** 通用：下载 zip → 校 sha256 → 解到 root/<id>/（先解到 .tmp-<id> 再换名）。
+     *  needFile 非空要求解压后有这个文件；needExt 非空要求在两层内能找到该后缀。 */
+    private static String installZip(Context ctx, String id, String url, String sha256, Cb cb,
+                                     File root, String needFile, String needExt, String what) {
         if (id == null || id.isEmpty() || id.indexOf('/') >= 0 || id.contains("..")
                 || id.startsWith(".")) {
-            return "主题 id 非法";
+            return what + " id 非法";
         }
         if (url == null || url.isEmpty()) {
             return "没有下载地址";
         }
-        File zip = new File(ctx.getCacheDir(), "theme-" + id + ".zip");
+        File zip = new File(ctx.getCacheDir(), "pkg-" + id + ".zip");
         try {
-            String err = download(withIds(ctx, url), zip, cb, "下载主题");
+            String err = download(withIds(ctx, url), zip, cb, "下载" + what);
             if (err != null) {
                 return err;
             }
@@ -466,16 +480,21 @@ final class Updater {
                     && !sha256.trim().equalsIgnoreCase(sha256Of(zip))) {
                 return "sha256 不匹配";
             }
-            File dst = new File(new File(Paths.backupDir(), "themes"), id);
-            File tmp = new File(dst.getParentFile(), ".tmp-" + id);
+            File dst = new File(root, id);
+            File tmp = new File(root, ".tmp-" + id);
+            root.mkdirs();
             deleteRec(tmp);
             if (!tmp.mkdirs()) {
                 return "建目录失败: " + tmp;
             }
             int n = unzipTheme(zip, tmp);
-            if (!new File(tmp, "manifest.json").isFile()) {
+            if (needFile != null && !new File(tmp, needFile).isFile()) {
                 deleteRec(tmp);
-                return "zip 里没有 manifest.json";
+                return "zip 里没有 " + needFile;
+            }
+            if (needExt != null && findExt(tmp, needExt, 2) == null) {
+                deleteRec(tmp);
+                return "zip 里没有 " + needExt;
             }
             deleteRec(dst);
             if (!tmp.renameTo(dst)) {
@@ -489,6 +508,31 @@ final class Updater {
         } finally {
             zip.delete();
         }
+    }
+
+    /** 在 dir 下 depth 层内找第一个以 ext 结尾的文件，没有返回 null。 */
+    private static File findExt(File dir, String ext, int depth) {
+        File[] fs = dir.listFiles();
+        if (fs == null) {
+            return null;
+        }
+        for (int i = 0; i < fs.length; i++) {
+            if (fs[i].isFile() && fs[i].getName().endsWith(ext)) {
+                return fs[i];
+            }
+        }
+        if (depth <= 0) {
+            return null;
+        }
+        for (int i = 0; i < fs.length; i++) {
+            if (fs[i].isDirectory()) {
+                File f = findExt(fs[i], ext, depth - 1);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     /** 解主题 zip：拒绝对路径/.. 与黑名单名（配置/库/keys/themes 自身），只允许落在 dst 内。 */

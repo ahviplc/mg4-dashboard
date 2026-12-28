@@ -62,7 +62,15 @@
   .pane.on{display:block}
 
   /* 配置页内部子 tab：全局显示 / 按键及换挡 / 行程记录 */
-  .subtabs{display:-webkit-flex;display:flex;margin-bottom:24px;border-bottom:1px solid var(--border)}
+  /* 层级：吸顶 tab 20 < 遮罩/抽屉/toast 40~41 < 确认弹窗 60~61 */
+  /* 子 tab 吸顶：负 margin 抵消 .main 的 padding → 贴住滚动区最上沿（不漏缝）；
+     padding-bottom 22px 是卡片上方的空隙，它也是 tab 栏背景 → 滚动内容被挡住；
+     分隔线用 ::after 画在「空隙之上」，这样才有「线 + 空隙 + 卡片」 */
+  .subtabs{display:-webkit-flex;display:flex;
+    position:-webkit-sticky;position:sticky;top:-28px;z-index:20;background:var(--bg);
+    margin:-28px -48px 0;padding:28px 48px 22px}
+  .subtabs::after{content:'';position:absolute;left:48px;right:48px;bottom:22px;
+    height:1px;background:var(--border)}
   .subtab{padding:14px 30px;font-size:19px;color:var(--text2);cursor:pointer;
     border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
   .subtab:active{background:var(--bg-hover)}
@@ -334,7 +342,7 @@
 
   /* toast + 它自己的遮罩：不加遮罩时容易被页面元素吃掉 */
   .tmask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.25);
-    opacity:0;pointer-events:none;transition:opacity .18s linear;z-index:8}
+    opacity:0;pointer-events:none;transition:opacity .18s linear;z-index:41}
   .tmask.show{opacity:1}
 
   .toast{position:fixed;left:50%;top:44%;-webkit-transform:translate(-50%,-50%);
@@ -342,18 +350,18 @@
     padding:18px 32px;border-radius:13px;font-size:20px;font-weight:600;
     background:var(--bg-card);border:1px solid var(--accent);color:var(--toast-fg);
     box-shadow:0 10px 34px rgba(0,0,0,.18);
-    opacity:0;transition:opacity .18s linear;pointer-events:none;z-index:9}
+    opacity:0;transition:opacity .18s linear;pointer-events:none;z-index:42}
   .toast.show{opacity:1}
   .toast.bad{border-color:var(--danger);color:var(--bad)}
 
   /* 底部抽屉 */
   .mask{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.28);
-    opacity:0;pointer-events:none;transition:opacity .18s linear;z-index:8}
+    opacity:0;pointer-events:none;transition:opacity .18s linear;z-index:40}
   .mask.show{opacity:1;pointer-events:auto}
   .sheet{position:fixed;left:0;right:0;bottom:0;max-height:62%;background:var(--bg-card);
     border-top:1px solid var(--border);border-radius:16px 16px 0 0;
     -webkit-transform:translateY(100%);transform:translateY(100%);
-    transition:transform .2s ease;z-index:9;display:-webkit-flex;display:flex;
+    transition:transform .2s ease;z-index:41;display:-webkit-flex;display:flex;
     -webkit-flex-direction:column;flex-direction:column}
   .sheet.show{-webkit-transform:translateY(0);transform:translateY(0)}
   .sheet-h{padding:18px 34px 10px;font-size:19px;color:var(--text2);display:flex;align-items:center}
@@ -388,17 +396,23 @@
   .uc-bar{margin-top:22px}
 
   /* ---- 主题卡片（扩展 → 主题）：预览/应用两个按钮放卡片底部 ---- */
-  #theme-cards{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;
+  #theme-cards,#pet-cards{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;
     margin-right:-20px}
-  #theme-cards .box{width:calc(50% - 20px);margin-right:20px;margin-bottom:20px;
+  #theme-cards .box,#pet-cards .box{width:calc(50% - 20px);margin-right:20px;margin-bottom:20px;
     display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
   .t-card .box-h{margin-bottom:12px}
   .t-on{font-size:15px;font-weight:600;color:var(--ok)}
   .t-hr{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
   .t-hr .icon-btn{margin-left:10px}
+  .t-hr .t-on{margin-left:14px}
+  .t-hr .t-meta{white-space:nowrap}
   .t-meta{font-size:15px;color:var(--text3);line-height:1.7}
+  .t-row{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+  .t-row .icon-btn{margin-left:10px;padding:4px}
+  .t-row .icon-btn svg{width:16px;height:16px}
+  #more-apps .box{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
   .t-meta.warn{color:var(--warn)}
-  .t-desc{font-size:16px;color:var(--text2);line-height:1.6;margin-top:10px;
+  .t-desc{font-size:16px;color:var(--text2);line-height:1.6;margin-top:10px;white-space:pre-line;
     -webkit-flex:1 1 auto;flex:1 1 auto}
   .t-btns{display:-webkit-flex;display:flex;margin-top:20px}
   .t-btns button{-webkit-flex:1 1 0;flex:1 1 0;min-width:0;margin:0 14px 0 0;
@@ -408,6 +422,7 @@
   .t-btns button:active{background:var(--bg-hover)}
   .t-btns button.on{background:var(--accent);border-color:var(--accent);color:#ffffff}
   .t-btns button.on:active{background:var(--accent2)}
+  .t-btns button[disabled]{opacity:.42}
   /* 预览抽屉里的图 + 切图按钮 */
   .t-pv-img{display:block;width:100%;border-radius:10px}
   .t-pv-nav{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;
@@ -756,6 +771,7 @@
     <div class="pane" id="pane-ext">
       <div class="subtabs">
         <div class="subtab on" data-sub="ext-base">基础</div>
+        <div class="subtab" data-sub="ext-pet">萌宠</div>
         <div class="subtab" data-sub="ext-theme">主题</div>
         <div class="subtab" data-sub="ext-other">更多</div>
       </div>
@@ -763,36 +779,6 @@
       <!-- 基础：桌面宠物 + 车机控制 -->
       <div class="subpane on" id="sub-ext-base">
       <div class="grid2">
-        <div class="box" style="grid-column:1/-1">
-          <div class="box-h"><div class="box-t">桌面宠物<span class="tag">live2d</span></div></div>
-          <div class="row">
-            <div class="k">状态</div>
-            <div class="v ver-v"><span id="l2d-lib">检测中…</span>
-              <button class="icon-btn" id="btn-l2d-refresh" title="刷新">
-                <svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
-              </button>
-            </div>
-          </div>
-          <div class="row">
-            <div class="k">模型</div>
-            <div class="v"><button class="val page" id="l2d-model">内置宠物</button></div>
-          </div>
-          <div class="row">
-            <div class="k">尺寸</div>
-            <div class="v inline"><input type="range" class="uc-range" id="l2d-scale" min="0.02" max="2" step="0.02" style="flex:1"><span class="rnote" id="l2d-scale-note">100%</span></div>
-          </div>
-          <div class="row">
-            <div class="k">操作</div>
-            <div class="v ver-v">
-              <button class="upd solo" id="btn-l2d-install">
-                <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
-                下载支持包
-              </button>
-            </div>
-          </div>
-          <div class="hint">支持 .model3.json 模型（Cubism 3/4）</div>
-        </div>
-
         <div class="box" style="grid-column:1/-1">
           <div class="box-h"><div class="box-t">车机控制<span class="tag">CarCmd</span></div></div>
           <div class="row">
@@ -822,6 +808,44 @@
       </div>
 
       <!-- 主题：预留 -->
+      <!-- 萌宠：线上模型卡片 + 桌面宠物设置 -->
+      <!-- 萌宠：桌面宠物设置 + 线上模型 -->
+      <div class="subpane" id="sub-ext-pet">
+        <div class="grid2" style="margin-right:0">
+          <div class="box full">
+            <div class="box-h"><div class="box-t">桌面宠物<span class="tag">live2d</span></div></div>
+            <div class="row">
+            <div class="k">状态</div>
+            <div class="v ver-v"><span id="l2d-lib">检测中…</span>
+            <button class="icon-btn" id="btn-l2d-refresh" title="刷新">
+            <svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>
+            </button>
+            </div>
+            </div>
+            <div class="row">
+            <div class="k">模型</div>
+            <div class="v"><button class="val page" id="l2d-model">内置宠物</button></div>
+            </div>
+            <div class="row">
+            <div class="k">尺寸</div>
+            <div class="v inline"><input type="range" class="uc-range" id="l2d-scale" min="0.02" max="2" step="0.02" style="flex:1"><span class="rnote" id="l2d-scale-note">100%</span></div>
+            </div>
+            <div class="row">
+            <div class="k">操作</div>
+            <div class="v ver-v">
+            <button class="upd solo" id="btn-l2d-install">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>
+            下载支持包
+            </button>
+            </div>
+            </div>
+          <div class="hint">支持 .model3.json 模型（Cubism 3/4/5）</div>
+          </div>
+        </div>
+        <div class="sub-t" style="margin-top:20px">线上模型</div>
+        <div id="pet-cards"></div>
+      </div>
+
       <div class="subpane" id="sub-ext-theme">
         <div id="theme-cards"></div>
       </div>
@@ -2239,6 +2263,7 @@ function switchSub(name) {
   if (name === 'input' && window.gvCheck) window.gvCheck();
   if (name === 'ext-other') appsLoad();
   if (name === 'ext-theme' && window.themeListLoad) themeListLoad();
+  if (name === 'ext-pet' && window.petListLoad) petListLoad();
 }
 for (var si = 0; si < subtabs.length; si++) {
   subtabs[si].onclick = function () { switchSub(this.getAttribute('data-sub')); };
@@ -2779,20 +2804,19 @@ function renderAppCards() {
     var box = document.createElement('div');
     box.className = 'box';
     box.style.marginBottom = '20px';
+    box.className = 'box t-card';
     box.innerHTML =
       '<div class="box-h"><div class="box-t">' + (a.name || a.pkg) +
         '<span class="tag">' + (a.id || a.pkg) + '</span></div></div>' +
-      '<div class="row"><div class="k">状态</div><div class="v ver-v">' +
+      '<div class="t-meta t-row">' +
         '<span class="more-st" id="more-st-' + i + '">检测中…</span>' +
         '<button class="icon-btn" id="more-rf-' + i + '" title="刷新">' +
         '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5V9H15"/></svg>' +
-        '</button></div></div>' +
-      '<div class="row"><div class="k">详情</div><div class="v more-desc" id="more-desc-' + i + '"></div></div>' +
-      '<div class="row"><div class="k">操作</div><div class="v ver-v">' +
-        '<button class="upd solo open-app" id="more-open-' + i + '" style="display:none">打开</button>' +
-        '<button class="upd solo" id="more-dl-' + i + '">' +
-        '<svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>' +
-        '下载更新</button></div></div>';
+        '</button></div>' +
+      '<div class="t-desc more-desc" id="more-desc-' + i + '"></div>' +
+      '<div class="t-btns">' +
+        '<button id="more-open-' + i + '" style="display:none">打开</button>' +
+        '<button id="more-dl-' + i + '">下载更新</button></div>';
     host.appendChild(box);
     document.getElementById('more-desc-' + i).textContent = a.desc || '';
     document.getElementById('more-rf-' + i).onclick = refreshMoreApps;
@@ -3185,6 +3209,171 @@ function themePreviewOpen(c) {
   show();
   document.getElementById('mask').className = 'mask show';
   document.getElementById('sheet').className = 'sheet show';
+}
+
+/* ---------- 萌宠（扩展 → 萌宠）：线上模型清单 <market>/live2d ----------
+   字段同 /apps：id/name/ver/desc/models/zip/sha256
+   已下载 = live2d/model/<id>/ 下有 *.model3.json；已应用 = cfg.live2d 指向它 */
+var petRemote = null;
+var petRemoteState = 'idle';   /* idle / loading / ok / offline */
+var petInstalling = '';
+var petProgress = '';
+var petLocal = [];             /* 本地 .model3.json 绝对路径 */
+
+function petListLoad() {
+  petScanLocal();
+  renderPetCards();
+  if (petRemoteState === 'idle') petRemoteFetch();
+}
+
+function petScanLocal() {
+  var list = [];
+  if (window.dash && dash.files) {
+    try {
+      list = JSON.parse(dash.files('.model3.json', (info && info.l2dModel) || '', '6'));
+    } catch (e) { list = []; }
+  }
+  petLocal = (list || []).map(function (p) { return p.path; });
+}
+
+function petLocalPath(id) {
+  for (var i = 0; i < petLocal.length; i++) {
+    if (petLocal[i].indexOf('/live2d/model/' + id + '/') >= 0) return petLocal[i];
+  }
+  return '';
+}
+
+function petRemoteFetch() {
+  if (!window.dash || !dash.petRemoteList) { petRemoteState = 'offline'; renderPetCards(); return; }
+  petRemoteState = 'loading';
+  renderPetCards();
+  try { dash.petRemoteList(); } catch (e) { petRemoteState = 'offline'; renderPetCards(); }
+}
+
+window.onPetRemote = function (json, offline) {
+  if (offline) {
+    petRemoteState = 'offline';
+    petRemote = null;
+  } else {
+    try {
+      var j = JSON.parse(json);
+      petRemote = (j && j.models) || [];
+      petRemoteState = 'ok';
+    } catch (e) {
+      petRemoteState = 'offline';
+      petRemote = null;
+    }
+  }
+  renderPetCards();
+};
+
+window.onPetProgress = function (text) {
+  if (!petInstalling) return;
+  petProgress = text || '';
+  renderPetCards();
+};
+
+window.onPetInstalled = function (text, bad) {
+  petInstalling = '';
+  petProgress = '';
+  toast(bad ? ('模型安装失败：' + text) : ('模型已安装：' + text), bad);
+  petListLoad();
+};
+
+function renderPetCards() {
+  var host = document.getElementById('pet-cards');
+  if (!host) return;
+  host.innerHTML = '';
+  if (petRemoteState === 'loading' || petRemoteState === 'offline') {
+    var n = el('div', 't-note');
+    n.appendChild(el('span', null,
+      petRemoteState === 'loading' ? '正在获取线上模型…' : '未能连接线上模型库'));
+    if (petRemoteState === 'offline') {
+      var rt = el('button', 'icon-btn');
+      rt.title = '重试';
+      rt.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>'
+        + '<path d="M20.5 3.5V9H15"/></svg>';
+      rt.onclick = function () { petRemoteFetch(); };
+      n.appendChild(rt);
+    }
+    host.appendChild(n);
+    return;
+  }
+  if (!petRemote || !petRemote.length) {
+    host.appendChild(el('div', 't-note', '暂无线上模型'));
+    return;
+  }
+  var cur = (cfg && cfg.live2d) || '';
+  petRemote.forEach(function (m) { host.appendChild(petCard(m, cur)); });
+}
+
+function petCard(m, cur) {
+  var path = petLocalPath(m.id);
+  var box = el('div', 'box t-card');
+  var h = el('div', 'box-h');
+  h.appendChild(el('div', 'box-t', m.ver ? ((m.name || m.id) + '  v' + m.ver) : (m.name || m.id)));
+  /* 右上角：适配信息 + 已应用（不放状态行） */
+  var hr = el('div', 't-hr');
+  var dev = (themeInfo && themeInfo.device) || '';
+  var ms = m.models || [];
+  var bad = ms.length && dev && ms.indexOf(dev) < 0;
+  hr.appendChild(el('span', 't-meta' + (bad ? ' warn' : ''),
+    ms.length ? ('适配 ' + ms.join(' / ')) : '适配所有车型'));
+  /* 已应用不再在右上角重复标注：底部「应用」按钮高亮即表示当前用它 */
+  h.appendChild(hr);
+  box.appendChild(h);
+  var sl = el('div', 't-meta t-row');
+  sl.appendChild(el('span', null, petInstalling === m.id
+    ? (petProgress || '下载中…') : (path ? '已下载' : '未下载')));
+  var srf = el('button', 'icon-btn');
+  srf.title = '刷新';
+  srf.innerHTML = '<svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/>'
+    + '<path d="M20.5 3.5V9H15"/></svg>';
+  srf.onclick = function () { petScanLocal(); renderPetCards(); };
+  sl.appendChild(srf);
+  box.appendChild(sl);
+  if (m.desc) box.appendChild(el('div', 't-desc', m.desc));
+  var btns = el('div', 't-btns');
+  if (m.zip) {
+    var bd = el('button', null, path ? '更新' : '下载');
+    if (petInstalling) bd.disabled = true;
+    bd.onclick = function () { petInstall(m); };
+    btns.appendChild(bd);
+  }
+  var ba = el('button', cur === path && path ? 'on' : null, '应用');
+  if (!path) {
+    ba.disabled = true;
+  } else {
+    ba.onclick = function () { petApply(path); };
+  }
+  btns.appendChild(ba);
+  box.appendChild(btns);
+  return box;
+}
+
+function petInstall(m) {
+  if (!window.dash || !dash.petInstall) { toast('预览环境不支持', true); return; }
+  if (!m.zip) { toast('没有下载地址', true); return; }
+  petInstalling = m.id;
+  petProgress = '下载中…';
+  renderPetCards();
+  try {
+    dash.petInstall(m.id, m.zip, m.sha256 || '');
+  } catch (e) {
+    petInstalling = '';
+    petProgress = '';
+    toast('下载失败：' + e, true);
+    renderPetCards();
+  }
+}
+
+/* 应用：直接写 cfg.live2d 并保存（light 重载，pet.js 自己热切模型） */
+function petApply(path) {
+  if (!cfg) return;
+  cfg.live2d = path || '';
+  saveAll();
+  refreshL2D();
+  renderPetCards();
 }
 
 load();

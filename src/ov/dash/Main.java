@@ -448,6 +448,43 @@ public class Main extends Activity {
             }, "ovdash-appsremote").start();
         }
 
+        /** 线上「萌宠」模型清单（异步，失败静默）：回调 window.onPetRemote(json, offline)。 */
+        @JavascriptInterface
+        public void petRemoteList() {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String body = null;
+                    try {
+                        Config c = Config.load(new File(Paths.root(Main.this), "config.json"));
+                        body = Updater.marketGet(Main.this, c.market, "live2d");
+                    } catch (Throwable t) {
+                        body = null;
+                    }
+                    boolean off = body == null || body.isEmpty();
+                    jsCall2("onPetRemote", off ? "" : body, off);
+                }
+            }, "ovdash-petremote").start();
+        }
+
+        /** 下载并安装一个萌宠模型 zip（异步）：进度 onPetProgress，结果 onPetInstalled。 */
+        @JavascriptInterface
+        public void petInstall(final String id, final String url, final String sha256) {
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    Updater.Cb cb = new Updater.Cb() {
+                        @Override public void on(String text, boolean bad) {
+                            jsCall2("onPetProgress", text, bad);
+                        }
+                    };
+                    String err = Updater.installPet(Main.this,
+                            id == null ? "" : id, url == null ? "" : url,
+                            sha256 == null ? "" : sha256, cb);
+                    jsCall2("onPetInstalled", err == null ? id : (id + " · " + err),
+                            err != null);
+                }
+            }, "ovdash-petinstall").start();
+        }
+
         /** 下载并安装一个主题 zip（异步）：进度 onThemeProgress，结果 onThemeInstalled。 */
         @JavascriptInterface
         public void themeInstall(final String id, final String url, final String sha256) {
