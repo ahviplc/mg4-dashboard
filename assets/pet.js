@@ -21,6 +21,7 @@
 
   /* 状态：Pet.data(d) 喂进来 */
   var gear = 0, autoHold = false, steer = 0, soc = 78;
+  var turnLamp = 0, doorOpen = false;   /* PILOT_DIRCN_IND_LAMP_STS(1左/2右) / 任一车门开 */
   var speed = 0, targetSpeed = 0;
 
   var petBreath = 0;
@@ -277,6 +278,16 @@
     console.error('live2d: ' + e);
   }
 
+  /* 失败时把 Cubism Core 版本带上：5.x 模型要 Core 5（老 core 只认 moc3 <= v3） */
+  function l2dCoreInfo() {
+    try {
+      var V = window.Live2DCubismCore.Version;
+      var v = V.csmGetVersion();
+      return ' [core ' + (v >>> 24) + '.' + ((v >>> 16) & 255) + '.' + ((v >>> 8) & 255)
+        + ' latestMoc ' + V.csmGetLatestMocVersion() + ']';
+    } catch (e) { return ''; }
+  }
+
   function loadScript(url, ok, fail) {
     var s = document.createElement('script');
     s.src = url;
@@ -327,6 +338,7 @@
     var myGen = ++l2dGen;
     if (l2dModel) { l2dApp.stage.removeChild(l2dModel); l2dModel.destroy(); l2dModel = null; }
     PIXI.live2d.Live2DModel.from(l2dUrl(path)).then(function (m) {
+      l2dLoadExprMap(path);
       if (l2dPath !== path || myGen !== l2dGen) { m.destroy(); return; }   /* 加载期间又换了模型/缩放 */
       l2dModel = m;
       m.anchor.set(0.5, 0.5);
@@ -338,7 +350,82 @@
       m.y = l2dBox.h / 2;
       Pet.fit(l2dView.s);
       Pet.on = true;
-    }).catch(function (e) { console.error('live2d load fail: ' + e); Pet.on = false; l2dFailed = path; });
+    }).catch(function (e) {
+      console.error('live2d load fail: ' + e + l2dCoreInfo());
+      Pet.on = false;
+      l2dFailed = path;
+    });
+  }
+
+  /* ---- 表情联动：模型自带 pet-state.json 才生效，pet.js 里不写任何模型名 ----
+     pet-state.json：{"states":{"asleep":["闭眼口水","阴暗"], ...}}
+     槽名是这里定义的通用语义，模型自己在文件里映射到自己的表情名；
+     没文件/坏 JSON/名字对不上都当没有表情，其它行为不变。 */
+  var l2dExprMap = null;      /* 槽 → 表情名候选数组；null = 这模型没映射表 */
+  var l2dExprSlotNow = '';    /* 已经套上的槽 */
+  var l2dSlotPending = '';
+  var l2dSlotAt = 0;
+
+  function l2dExprSlot() {
+    if (doorOpen) return 'doorOpen';
+    if (gear === 2 || (gear === 5 && autoHold)) return 'asleep';
+    if (gear === 3) return 'reverse';
+    if (gear === 4) return 'neutral';
+    if (turnLamp === 1) return 'turnLeft';
+    if (turnLamp === 2) return 'turnRight';
+    if (soc < 20) return 'lowBattery';
+    return '';
+  }
+
+  /* 读模型目录下的 pet-state.json（file:// XHR；读不到就算了） */
+  function l2dLoadExprMap(path) {
+    l2dExprMap = null;
+    l2dExprSlotNow = '';
+    l2dSlotPending = '';
+    try {
+      var dir = l2dUrl(path).replace(/[^\/]*$/, '');
+      var x = new XMLHttpRequest();
+      x.open('GET', dir + 'pet-state.json', true);
+      x.onreadystatechange = function () {
+        if (x.readyState !== 4) return;
+        try {
+          var j = JSON.parse(x.responseText);
+          if (j && j.states) l2dExprMap = j.states;
+        } catch (e) { /* 没有这个文件或 JSON 坏：不用表情 */ }
+      };
+      x.send();
+    } catch (e) { /* 同上 */ }
+  }
+
+  function l2dHasExpr(name) {
+    try {
+      var d = l2dModel.internalModel.motionManager.expressionManager.definitions;
+      for (var i = 0; i < d.length; i++) {
+        if ((d[i].Name || d[i].name) === name) return true;
+      }
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+
+  /* 套用某槽：按候选顺序挑模型里真有的；都找不到就清掉表情 */
+  function l2dApplyExpr(slot) {
+    if (!l2dModel) return;
+    l2dExprSlotNow = slot;
+    var names = (l2dExprMap && slot && l2dExprMap[slot]) || [];
+    for (var i = 0; i < names.length; i++) {
+      if (l2dHasExpr(names[i])) {
+        try { l2dModel.expression(names[i]); return; } catch (e) { /* ignore */ }
+      }
+    }
+    try { l2dModel.internalModel.motionManager.expressionManager.resetExpression(); } catch (e) { /* ignore */ }
+  }
+
+  /* 每次 onData 调一次：同一个槽连续两次采样（约 1s+）才切，抖动的状态不乱跳表情 */
+  function l2dSlotTick() {
+    if (!l2dModel || !l2dExprMap) return;
+    var s = l2dExprSlot();
+    if (s !== l2dSlotPending) { l2dSlotPending = s; l2dSlotAt = Date.now(); return; }
+    if (s !== l2dExprSlotNow && Date.now() - l2dSlotAt >= 1500) l2dApplyExpr(s);
   }
 
   /* ---- Live2D 行为：mood() → Cubism 参数 ----
@@ -367,6 +454,7 @@
       l2dIdx[k] = i;
     }
     l2dS = { look: 0, ex: 0, lid: 1 };
+    l2dExprSlotNow = ''; l2dSlotPending = ''; l2dSlotAt = 0;   /* 换模型：表情从零重算 */
     /* 局部 canvas：模型宽高各留 1.3 倍边（动作会挥出去）；m.width/height 已经是缩放后的 */
     l2dBox.w = Math.ceil(m.width * 1.3);
     l2dBox.h = Math.ceil(m.height * 1.3);
@@ -443,6 +531,11 @@
     if (d.GEAR != null) gear = Number(d.GEAR);
     if (d.IAUTOHOLDSYSSTS != null) autoHold = Number(d.IAUTOHOLDSYSSTS) === 1;
     if (d.PILOT_STEERING_ANGLE != null) steer = Number(d.PILOT_STEERING_ANGLE);
+    if (d.PILOT_DIRCN_IND_LAMP_STS != null) turnLamp = Number(d.PILOT_DIRCN_IND_LAMP_STS);
+    if (d.DOOR_OPEN_STATUS_0 !== undefined) {
+      doorOpen = Number(d.DOOR_OPEN_STATUS_0) === 1 || Number(d.DOOR_OPEN_STATUS_1) === 1
+        || Number(d.DOOR_OPEN_STATUS_2) === 1 || Number(d.DOOR_OPEN_STATUS_3) === 1;
+    }
     /* Live2D：Java 每秒把当前模型 json 的绝对路径带过来，空串 = 用 2D 宠物。
        加载失败过的路径记在 l2dFailed 里，不会每秒重试；换路径或清空才会重来。 */
     if (d.l2d !== undefined && d.l2d !== l2dPath && d.l2d !== l2dFailed) {
@@ -461,6 +554,7 @@
         }
       }
     }
+    l2dSlotTick();         /* 表情联动：没映射表/没模型时内部直接返回 */
   };
 
   Pet.draw = function (ctx, dt) {
