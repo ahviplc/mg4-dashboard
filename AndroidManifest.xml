@@ -5,6 +5,8 @@
     android:versionName="2.4.3">
 
     <uses-permission android:name="zone.permission.vehicle.DEVICE_GET" />
+    <!-- 桌面壁纸列表（content provider 查询），normal 级，声明即可 -->
+    <uses-permission android:name="zone.permission.wallpaper.READ_WALLPAPER" />
     <uses-permission android:name="zone.permission.vehicle.BODY_GET" />
     <!-- 无线充电面板开关的写权限，protectionLevel=dangerous，可 pm grant -->
     <uses-permission android:name="zone.permission.wirelesscharge.SET" />

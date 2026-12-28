@@ -246,6 +246,13 @@ final class HttpFeed {
             doAct(ctx, param(query, "x"), param(query, "a"),
                     target, param(query, "nav"));
             send(s, 200, "application/json; charset=utf-8", "{\"ok\":true}");
+        } else if ("/wallpaper".equals(path)) {
+            /* 桌面壁纸：/wallpaper?dir=next|prev 或 /wallpaper?code=09 */
+            String code = param(query, "code");
+            send(s, 200, "application/json; charset=utf-8",
+                    (code != null && !code.isEmpty())
+                            ? Wallpaper.set(ctx, code)
+                            : Wallpaper.step(ctx, "prev".equals(param(query, "dir")) ? "prev" : "next"));
         } else if ("/kanzi".equals(path)) {
             /* 调试：往 kanziservice 的 kanzi 数据模型灌值，看 3D 场景反应。
                /kanzi?k=Cluster.PilotView.Lane.CruiseLaneStatus&t=i&v=1 */
@@ -1394,6 +1401,11 @@ final class HttpFeed {
         /* 重建 launcher 应用列表缓存（固定命令，不开放任意 shell） */
         if (param(form, "refreshLauncher") != null) {
             return refreshLauncherCmd();
+        }
+        /* 桌面壁纸左右切（主屏滑动手势走这里，不依赖 HTTP 服务开没开） */
+        String wp = param(form, "wallpaper");
+        if (wp != null && !wp.isEmpty()) {
+            return Wallpaper.step(ctx, "prev".equals(wp) ? "prev" : "next");
         }
         String cmd = param(form, "cmd");
         // ① 有 cmd 先试 carcmd

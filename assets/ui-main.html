@@ -1621,6 +1621,11 @@ window.onData = function (d) {
 /* ---- 换挡语音在 Java（DashService.checkEvent → carcmd /say）；
    页面这里只接 EVT.gear / EVT.hold 做信息栏文字提示。 ---- */
 
+/* 左右滑屏切换桌面壁纸：走 dash.run（不走 HTTP，httpEnabled 关了也能用） */
+function wallpaperStep(dir) {
+  try { dash.run('wallpaper=' + dir, true); } catch (e) {}
+}
+
 /* ---- 触摸：卡片命中优先，剩下的交给宠物（拖动/点击在 pet.js 里）---- */
 (function () {
   function pt(e) {
@@ -1775,6 +1780,7 @@ window.onData = function (d) {
     settle = 60;
   }
 
+  var swipe = null;        /* 空白处按下 → 判断是不是左右滑切壁纸 */
   var pendingHit = null;   /* 按下时命中的按钮，抬手时没拖动才执行 */
   var cardDrag = null;     /* {dx,dy,x0,y0,moved} 按住卡片时的拖动状态 */
 
@@ -1787,12 +1793,25 @@ window.onData = function (d) {
       e.preventDefault();
       return;
     }
-    if (!Pet.touchStart(p)) return;
+    if (!Pet.touchStart(p)) {
+      swipe = { x0: p.x, y0: p.y, fired: false };   /* 空白处按下：可能是左右滑切壁纸 */
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
   }, { passive: false });
 
   document.addEventListener('touchmove', function (e) {
     var p = pt(e);
+    if (swipe && !swipe.fired) {
+      var swx = p.x - swipe.x0, swy = p.y - swipe.y0;
+      if (Math.abs(swx) > 70 && Math.abs(swx) > Math.abs(swy) * 1.5) {
+        swipe.fired = true;
+        wallpaperStep(swx < 0 ? 'next' : 'prev');   /* 左滑下一张，右滑上一张 */
+      }
+      e.preventDefault();
+      return;
+    }
     if (cardDrag) {
       if (!cardDrag.moved
           && Math.abs(p.x - cardDrag.x0) + Math.abs(p.y - cardDrag.y0) > 8) {
@@ -1811,6 +1830,7 @@ window.onData = function (d) {
   }, { passive: false });
 
   document.addEventListener('touchend', function (e) {
+    swipe = null;
     if (cardDrag) {
       var d = cardDrag;
       var h = pendingHit;
