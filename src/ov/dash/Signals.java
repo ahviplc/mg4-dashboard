@@ -448,14 +448,14 @@ final class Signals {
             // JSON 构造失败不影响其他字段
         }
         try {
-            /* 设备标识与车型信息：都从只读 system property 取，无权限要求。
-               Build.SERIAL 在 Android 11 需特权，统一用 SystemProperties.get。 */
-            Class<?> sp = Class.forName("android.os.SystemProperties");
-            java.lang.reflect.Method gm = sp.getMethod("get", String.class);
-            String sn = (String) gm.invoke(null, "ro.serialno");
-            if (sn != null && !sn.isEmpty()) {
+            /* 设备标识：ro.serialno 优先，读不到回退 ANDROID_ID（见 DeviceId）；
+               MG4X 上 app 域读 ro.serialno 为空。车型信息依旧取自只读 property，无权限要求。 */
+            String sn = DeviceId.get(ctx);
+            if (!sn.isEmpty()) {
                 o.put("deviceId", sn);
             }
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            java.lang.reflect.Method gm = sp.getMethod("get", String.class);
             String model = (String) gm.invoke(null, "ro.product.model");
             if (model != null && !model.isEmpty()) {
                 o.put("deviceModel", model);
