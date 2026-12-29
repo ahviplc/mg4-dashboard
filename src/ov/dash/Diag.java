@@ -82,6 +82,7 @@ final class Diag {
 
         b.append("\n[adb]\n");
         b.append("tcp 127.0.0.1:5555    = ").append(probeAdb()).append('\n');
+        b.append("settings adb_enabled = ").append(adbEnabled(ctx)).append('\n');
         b.append("exec id               = ").append(oneLine(sh("id"))).append('\n');
         b.append("exec getenforce       = ").append(oneLine(sh("getenforce"))).append('\n');
         for (int i = 0; i < PROPS.length; i++) {
@@ -110,6 +111,16 @@ final class Diag {
             b.append("  ").append(stat(FILES[i])).append('\n');
         }
         return b.toString();
+    }
+
+    /** 读 Settings.Global 的 adb_enabled（MG4X 工具箱拿它当开启依据），读不到记错误。 */
+    private static String adbEnabled(Context ctx) {
+        try {
+            return String.valueOf(android.provider.Settings.Global.getInt(
+                    ctx.getContentResolver(), "adb_enabled"));
+        } catch (Throwable t) {
+            return "读不到: " + t;
+        }
     }
 
     /** 连 5555：区分「连不上」与「连上了但没 banner」（adb 协议是客户端先发 CNXN）。 */

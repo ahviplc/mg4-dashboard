@@ -298,7 +298,8 @@ public class DashService extends Service {
                     if (!AdbShell.reachable()) {
                         /* 车机 adb 开关在工程模式里（MG4X/MG4 同一套）：setAdbStatus(1) */
                         EngAdb.enable(DashService.this);
-                        for (int i = 0; i < 8 && !AdbShell.reachable(); i++) {
+                        /* 原版等 adbd 监听 10s：每 500ms 查一次 5555 */
+                        for (int i = 0; i < 20 && !AdbShell.reachable(); i++) {
                             try {
                                 Thread.sleep(500);
                             } catch (InterruptedException ignore) {

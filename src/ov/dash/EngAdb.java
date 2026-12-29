@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit;
  * 车机的 adb 开关在工程模式服务里（不是 setprop）：
  * bind EngineeringModeService → IEngineeringMode.getService("settings") 拿 ISettingsManager
  * → ISettingsManager.setAdbStatus(1)（transact 6，get 是 7）。
- * 任何一步失败都只返回 false（打日志），调用方继续走原来的逻辑。
+ * 照 MG4X 工具箱的原版逻辑：最多 12 次，每次下发后回读 getAdbStatus，一致算成功，
+ * 否则 sleep 300ms 重试。任何一步失败都只返回 false（打日志），调用方继续走原来的逻辑。
  */
 final class EngAdb {
     private static final String TAG = "OVDASH";
@@ -23,6 +24,8 @@ final class EngAdb {
     private static final String SVC = "com.zone.service.engineeringmode.EngineeringModeService";
     private static final String D_ENG = "com.zone.api.engineeringmode.IEngineeringMode";
     private static final String D_SET = "com.zone.api.engineeringmode.ISettingsManager";
+    private static final int TRY_MAX = 12;      /* 原版：最多 12 次 */
+    private static final int TRY_GAP_MS = 300;  /* 原版：每次间隔 300ms */
 
     private EngAdb() {
     }
@@ -60,7 +63,7 @@ final class EngAdb {
                 Log.e(TAG, "eng getService(settings)=null");
                 return false;
             }
-            boolean ok = setAdbStatus(settings, true);
+            boolean ok = setAdbStatusRetry(settings, true);
             Log.e(TAG, "eng setAdbStatus(true) -> " + ok);
             return ok;
         } catch (Throwable t) {
@@ -90,6 +93,44 @@ final class EngAdb {
         } catch (Throwable t) {
             Log.e(TAG, "eng getService fail: " + t);
             return null;
+        } finally {
+            d.recycle();
+            r.recycle();
+        }
+    }
+
+    /** 照原版：最多 12 次，每次下发后回读 getAdbStatus，一致算成功，否则 sleep 300ms。 */
+    private static boolean setAdbStatusRetry(IBinder settings, boolean on) {
+        int want = on ? 1 : 0;
+        for (int i = 1; i <= TRY_MAX; i++) {
+            boolean tr = setAdbStatus(settings, on);
+            int got = getAdbStatus(settings);
+            Log.e(TAG, "eng setAdbStatus(" + on + ") 第 " + i + " 次 transact=" + tr
+                    + " 回读=" + got);
+            if (got == want) {
+                return true;
+            }
+            try {
+                Thread.sleep(TRY_GAP_MS);
+            } catch (InterruptedException ignore) {
+                // ignore
+            }
+        }
+        return false;
+    }
+
+    /** ISettingsManager.getAdbStatus()，transact 7，返回 int（1=开 0=关，异常/-1 = 失败）。 */
+    private static int getAdbStatus(IBinder settings) {
+        Parcel d = Parcel.obtain();
+        Parcel r = Parcel.obtain();
+        try {
+            d.writeInterfaceToken(D_SET);
+            settings.transact(7, d, r, 0);
+            r.readException();
+            return r.readInt();
+        } catch (Throwable t) {
+            Log.e(TAG, "eng getAdbStatus fail: " + t);
+            return -1;
         } finally {
             d.recycle();
             r.recycle();
