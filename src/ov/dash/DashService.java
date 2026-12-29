@@ -296,6 +296,17 @@ public class DashService extends Service {
                         });
                     }
                     if (!AdbShell.reachable()) {
+                        /* 车机 adb 开关在工程模式里（MG4X/MG4 同一套）：setAdbStatus(1) */
+                        EngAdb.enable(DashService.this);
+                        for (int i = 0; i < 8 && !AdbShell.reachable(); i++) {
+                            try {
+                                Thread.sleep(500);
+                            } catch (InterruptedException ignore) {
+                                // ignore
+                            }
+                        }
+                    }
+                    if (!AdbShell.reachable()) {
                         bootPerm = "fail:adb";
                         Diag.write(DashService.this);   // 环境诊断 → Download/ov.dash/diag.txt
                         return;                     // 没 adb：媒体重置也无法做
