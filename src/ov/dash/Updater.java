@@ -830,10 +830,22 @@ final class Updater {
             /* 文件名可能带空格和括号（浏览器重名会加 “ (1)”），shell 里必须引起来，
              * 不然 (1) 被当成子 shell 语法，整条 pm install 根本不会执行 */
             String quoted = "'" + dst.getAbsolutePath().replace("'", "'\\''") + "'";
-            String cmd = "pm install --user 0 "
-                    + (keepIcon && installer != null && !installer.isEmpty()
-                            ? "-i " + installer + " " : "")
-                    + "-r " + quoted + " > '" + LOG + "' 2>&1";
+            String inst = keepIcon && installer != null && !installer.isEmpty()
+                    ? "-i " + installer + " " : "";
+            /* 机型不同安装流程不同，一开始就分开：
+             * MG4X：先拷到 /data/local/tmp 再装 —— /sdcard 是 FUSE，Android 11 下把那张
+             *         文件直接丢给 pm install 会 Failed transaction（照 MG4X 工具箱的做法）
+             * MG4 ：直接用 /sdcard/Download 里的文件装（一直能用，不动） */
+            String cmd;
+            if (isMg4x()) {
+                String tmp = "/data/local/tmp/" + dst.getName();
+                String qtmp = "'" + tmp.replace("'", "'\\''") + "'";
+                cmd = "(cp " + quoted + " " + qtmp + " && pm install --user 0 " + inst
+                        + "-r " + qtmp + ") > '" + LOG + "' 2>&1; rm -f " + qtmp;
+            } else {
+                cmd = "pm install --user 0 " + inst + "-r " + quoted
+                        + " > '" + LOG + "' 2>&1";
+            }
             Log.e(TAG, "update: " + cmd);
             try {
                 /* 输出不要了：adbd 的 shell 流里 Success 经常在第二帧，
@@ -849,12 +861,27 @@ final class Updater {
                 out = "";
             }
             Log.e(TAG, "update result: " + out);
+            /* MG4X：桌面要 force-stop 一次才刷新图标（MG4 不跑这条） */
+            if (out != null && out.contains("Success") && isMg4x()) {
+                try {
+                    AdbShell.exec(ctx, "am force-stop com.zone.hmi.launcher", 3000);
+                } catch (Throwable ignore) {
+                    // 刷新桌面失败不影响安装结果
+                }
+            }
             return out;
         } catch (Throwable t) {
             /* 装自己时会走到这里：进程被 pm install 杀掉，socket 断开是预期行为 */
             Log.e(TAG, "update: install 结束: " + t);
             return "异常：" + t;
         }
+    }
+
+    /** MG4X（ro.product.model=zs3em_mce）— 它的桌面要 force-stop 一次才刷新图标；
+     *  MG4 是 ah4，不能动桌面。用 Build.MODEL 区分。 */
+    static boolean isMg4x() {
+        String m = android.os.Build.MODEL;
+        return m != null && m.toLowerCase().startsWith("zs3");
     }
 
     /** 重启后对账：预期版本 == 当前版本 → 装成功，否则失败。 */
