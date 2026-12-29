@@ -297,6 +297,7 @@ public class DashService extends Service {
                     }
                     if (!AdbShell.reachable()) {
                         bootPerm = "fail:adb";
+                        Diag.write(DashService.this);   // 环境诊断 → Download/ov.dash/diag.txt
                         return;                     // 没 adb：媒体重置也无法做
                     }
                     bootPerm = "done";
