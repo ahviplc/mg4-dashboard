@@ -866,14 +866,6 @@ final class Updater {
                 out = "";
             }
             Log.e(TAG, "update result: " + out);
-            /* MG4X：桌面要 force-stop 一次才刷新图标（MG4 不跑这条） */
-            if (out != null && out.contains("Success") && isMg4x()) {
-                try {
-                    AdbShell.exec(ctx, "am force-stop com.zone.hmi.launcher", 3000);
-                } catch (Throwable ignore) {
-                    // 刷新桌面失败不影响安装结果
-                }
-            }
             return out;
         } catch (Throwable t) {
             /* 装自己时会走到这里：进程被 pm install 杀掉，socket 断开是预期行为 */
@@ -882,8 +874,7 @@ final class Updater {
         }
     }
 
-    /** MG4X（ro.product.model=zs3em_mce）— 它的桌面要 force-stop 一次才刷新图标；
-     *  MG4 是 ah4，不能动桌面。用 Build.MODEL 区分。 */
+    /** MG4X（ro.product.model=zs3em_mce）；MG4 是 ah4。用 Build.MODEL 区分。 */
     static boolean isMg4x() {
         String m = android.os.Build.MODEL;
         return m != null && m.toLowerCase().startsWith("zs3");
