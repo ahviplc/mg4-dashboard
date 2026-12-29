@@ -4,13 +4,12 @@ import android.content.Context;
 import android.provider.Settings;
 
 /**
- * 设备唯一标识：ro.serialno 优先，取不到才回退 Settings.Secure.ANDROID_ID。
+ * 设备唯一标识：ro.serialno 优先，读不到直接回退 Settings.Secure.ANDROID_ID。
  *
- * MG4X（ro.product.model=zs3em_mce）上 app 域读 ro.serialno 被 SELinux 挡，拿到的是空串
- * （shell 域能读到），所以第二级借内置 adb 的 shell 身份再读一次；
- * adb 也不可用时才回退 ANDROID_ID（按设备 + 签名密钥 + 用户生成，恢复出厂会变）。
+ * MG4X（ro.product.model=zs3em_mce）上 app 域读 ro.serialno 被 SELinux 挡，拿到的是空串，
+ * 于是落到 ANDROID_ID（按设备 + 签名密钥 + 用户生成，恢复出厂会变）。不走 adb。
  *
- * 结果缓存：同一进程只解析一次，既避免 /json 这类高频调用反复起 shell，
+ * 结果缓存：同一进程只解析一次，避免 /json 这类高频调用反复读属性，
  * 也避免两次取值落到不同来源上。
  */
 final class DeviceId {
@@ -28,9 +27,6 @@ final class DeviceId {
         }
         v = serialnoProp();
         if (v.isEmpty() && ctx != null) {
-            v = serialnoAdb(ctx);
-        }
-        if (v.isEmpty() && ctx != null) {
             v = androidId(ctx);
         }
         if (!v.isEmpty()) {
@@ -46,19 +42,6 @@ final class DeviceId {
             java.lang.reflect.Method gm = sp.getMethod("get", String.class);
             String s = (String) gm.invoke(null, "ro.serialno");
             return s == null ? "" : s.trim();
-        } catch (Throwable t) {
-            return "";
-        }
-    }
-
-    /** 走内置 adb 的 shell 身份读，adb 没开/连不上返回空串。 */
-    private static String serialnoAdb(Context ctx) {
-        try {
-            if (!AdbShell.reachable()) {
-                return "";
-            }
-            String out = AdbShell.exec(ctx, "getprop ro.serialno", 3000);
-            return out == null ? "" : out.trim();
         } catch (Throwable t) {
             return "";
         }
